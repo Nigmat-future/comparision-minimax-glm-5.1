@@ -1,0 +1,2325 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MiniMax M2.7 vs GLM-5.1 — 2026 顶级开源大模型深度技术对比</title>
+  <meta name="description" content="MiniMax M2.7 与 GLM-5.1 架构深度对比：从 MoE 路由到 MLA 注意力，从 SWE-Bench 到推理部署成本，一篇讲透两大中国顶级开源模型。" />
+  <style>
+    /* ========== RESET ========== */
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    /* ========== DESIGN TOKENS ========== */
+    :root {
+      /* Backgrounds */
+      --bg-base:      #111114;
+      --bg-elevated:  #18181c;
+      --bg-inset:     #1e1e24;
+      --bg-subtle:    #232329;
+
+      /* Text */
+      --text-primary:   #e4e2de;
+      --text-secondary: #a09d97;
+      --text-tertiary:  #6b6862;
+      --text-heading:   #f0eee9;
+
+      /* Accent — warm amber */
+      --accent:        #c8956c;
+      --accent-bright: #e2a87a;
+      --accent-muted:  rgba(200,149,108,0.15);
+      --accent-subtle: rgba(200,149,108,0.08);
+
+      /* Model identity */
+      --minimax: #5ba8c8;
+      --minimax-bg: rgba(91,168,200,0.08);
+      --minimax-border: rgba(91,168,200,0.2);
+      --glm: #b08cd8;
+      --glm-bg: rgba(176,140,216,0.08);
+      --glm-border: rgba(176,140,216,0.2);
+
+      /* Semantic */
+      --green:  #6db87a;
+      --red:    #c75c5c;
+
+      /* Borders */
+      --border:      rgba(255,255,255,0.06);
+      --border-strong: rgba(255,255,255,0.1);
+
+      /* Typography */
+      --font-body: Georgia, 'Noto Serif SC', 'Source Serif Pro', 'Times New Roman', serif;
+      --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      --font-mono: 'SF Mono', 'Cascadia Code', 'Fira Code', 'JetBrains Mono', Consolas, monospace;
+
+      /* Spacing */
+      --content-width: 720px;
+      --wide-width:    1080px;
+      --gap-xs: 4px;
+      --gap-sm: 8px;
+      --gap-md: 16px;
+      --gap-lg: 24px;
+      --gap-xl: 40px;
+      --gap-2xl: 64px;
+      --gap-3xl: 96px;
+
+      /* Radius */
+      --radius-sm: 4px;
+      --radius:    8px;
+      --radius-lg: 12px;
+    }
+
+    /* ========== BASE ========== */
+    html { scroll-behavior: smooth; font-size: 17px; }
+
+    body {
+      background: var(--bg-base);
+      color: var(--text-secondary);
+      font-family: var(--font-body);
+      line-height: 1.8;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    ::selection {
+      background: var(--accent-muted);
+      color: var(--accent-bright);
+    }
+
+    /* ========== TYPOGRAPHY ========== */
+    h1, h2, h3, h4 {
+      color: var(--text-heading);
+      font-family: var(--font-sans);
+      font-weight: 700;
+      line-height: 1.3;
+      letter-spacing: -0.02em;
+    }
+
+    h1 { font-size: clamp(2rem, 4.5vw, 2.8rem); letter-spacing: -0.03em; }
+    h2 { font-size: clamp(1.4rem, 3vw, 1.75rem); margin-top: var(--gap-3xl); }
+    h3 { font-size: 1.2rem; margin-top: var(--gap-2xl); }
+    h4 { font-size: 1rem; font-weight: 600; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.08em; font-size: 0.8rem; }
+
+    p { margin-bottom: 1.4em; }
+    p:last-child { margin-bottom: 0; }
+
+    a {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      text-decoration-thickness: 1px;
+      transition: color .2s;
+    }
+    a:hover { color: var(--accent-bright); }
+
+    strong { color: var(--text-primary); font-weight: 600; }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.85em;
+      background: var(--bg-inset);
+      border: 1px solid var(--border-strong);
+      padding: 2px 6px;
+      border-radius: var(--radius-sm);
+      color: var(--accent);
+    }
+
+    ul, ol {
+      padding-left: 1.4em;
+      margin-bottom: 1.4em;
+    }
+    li { margin-bottom: 0.4em; }
+
+    hr {
+      border: none;
+      border-top: 1px solid var(--border-strong);
+      margin: var(--gap-2xl) 0;
+    }
+
+    /* ========== ARTICLE LAYOUT ========== */
+    .article {
+      max-width: var(--content-width);
+      margin: 0 auto;
+      padding: 0 var(--gap-lg);
+    }
+
+    .article-wide {
+      max-width: var(--wide-width);
+      margin-left: auto;
+      margin-right: auto;
+      padding-left: var(--gap-lg);
+      padding-right: var(--gap-lg);
+    }
+
+    figure {
+      margin: var(--gap-xl) 0;
+    }
+    figure img, figure svg {
+      width: 100%;
+      display: block;
+    }
+    figcaption {
+      font-size: 0.82rem;
+      color: var(--text-tertiary);
+      text-align: center;
+      margin-top: var(--gap-sm);
+      font-family: var(--font-sans);
+    }
+
+    /* ========== ARTICLE HEADER ========== */
+    .article-header {
+      max-width: var(--content-width);
+      margin: 0 auto;
+      padding: var(--gap-3xl) var(--gap-lg) var(--gap-2xl);
+      border-bottom: 1px solid var(--border-strong);
+    }
+
+    .article-kicker {
+      font-family: var(--font-sans);
+      font-size: 0.78rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--accent);
+      margin-bottom: var(--gap-md);
+      display: block;
+    }
+
+    .article-title {
+      font-family: var(--font-sans);
+      font-size: clamp(1.9rem, 4.5vw, 2.6rem);
+      font-weight: 800;
+      line-height: 1.2;
+      letter-spacing: -0.03em;
+      color: var(--text-heading);
+      margin-bottom: var(--gap-md);
+    }
+
+    .article-subtitle {
+      font-family: var(--font-body);
+      font-size: 1.15rem;
+      line-height: 1.65;
+      color: var(--text-secondary);
+      margin-bottom: var(--gap-lg);
+      max-width: 600px;
+    }
+
+    .article-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--gap-lg);
+      font-family: var(--font-sans);
+      font-size: 0.82rem;
+      color: var(--text-tertiary);
+      align-items: center;
+    }
+
+    .article-meta-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .meta-divider {
+      width: 3px;
+      height: 3px;
+      border-radius: 50%;
+      background: var(--text-tertiary);
+      opacity: 0.5;
+    }
+
+    /* ========== STICKY NAV / TABLE OF CONTENTS ========== */
+    .toc-sidebar {
+      position: fixed;
+      top: 50%;
+      left: max(12px, calc((100vw - 720px) / 2 - 180px));
+      transform: translateY(-50%);
+      z-index: 50;
+      font-family: var(--font-sans);
+      font-size: 0.72rem;
+      width: 160px;
+    }
+
+    .toc-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      border-left: 2px solid var(--border-strong);
+    }
+
+    .toc-list li {
+      margin: 0;
+      padding: 6px 0 6px 14px;
+      position: relative;
+    }
+
+    .toc-list a {
+      color: var(--text-tertiary);
+      text-decoration: none;
+      font-weight: 500;
+      transition: color .2s;
+      line-height: 1.4;
+      display: block;
+    }
+
+    .toc-list a:hover,
+    .toc-list a.active {
+      color: var(--accent);
+    }
+
+    .toc-list a.active::before {
+      content: '';
+      position: absolute;
+      left: -2px;
+      top: 6px;
+      bottom: 6px;
+      width: 2px;
+      background: var(--accent);
+    }
+
+    /* ========== KEY TAKEAWAY BOX ========== */
+    .takeaway {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      padding: var(--gap-lg) var(--gap-xl);
+      margin: var(--gap-2xl) 0;
+      position: relative;
+    }
+
+    .takeaway::before {
+      content: attr(data-takeaway-label);
+      font-family: var(--font-sans);
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--accent);
+      display: block;
+      margin-bottom: var(--gap-md);
+    }
+
+    .takeaway ul {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+
+    .takeaway li {
+      padding: 6px 0;
+      padding-left: 20px;
+      position: relative;
+      font-family: var(--font-sans);
+      font-size: 0.9rem;
+      line-height: 1.6;
+      color: var(--text-secondary);
+    }
+
+    .takeaway li::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 13px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      opacity: 0.6;
+    }
+
+    /* ========== CALLOUT / ASIDE ========== */
+    .callout {
+      border-left: 3px solid var(--accent);
+      background: var(--accent-subtle);
+      padding: var(--gap-md) var(--gap-lg);
+      margin: var(--gap-xl) 0;
+      border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+      font-size: 0.92rem;
+    }
+
+    .callout-title {
+      font-family: var(--font-sans);
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      margin-bottom: var(--gap-xs);
+    }
+
+    .callout.minimax {
+      border-left-color: var(--minimax);
+      background: var(--minimax-bg);
+    }
+    .callout.minimax .callout-title { color: var(--minimax); }
+
+    .callout.glm {
+      border-left-color: var(--glm);
+      background: var(--glm-bg);
+    }
+    .callout.glm .callout-title { color: var(--glm); }
+
+    /* ========== TABLES ========== */
+    .table-wrapper {
+      overflow-x: auto;
+      margin: var(--gap-xl) 0;
+      -webkit-overflow-scrolling: touch;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--font-sans);
+      font-size: 0.85rem;
+    }
+
+    thead th {
+      text-align: left;
+      padding: 10px 14px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-tertiary);
+      border-bottom: 2px solid var(--border-strong);
+      white-space: nowrap;
+      background: var(--bg-elevated);
+      position: sticky;
+      top: 0;
+    }
+
+    tbody td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+      color: var(--text-secondary);
+    }
+
+    tbody tr:hover td {
+      background: var(--bg-inset);
+    }
+
+    .td-param {
+      color: var(--text-primary);
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .td-mono {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--text-primary);
+      font-weight: 500;
+    }
+
+    .td-minimax { color: var(--minimax); font-weight: 600; font-family: var(--font-mono); font-size: 0.82rem; }
+    .td-glm { color: var(--glm); font-weight: 600; font-family: var(--font-mono); font-size: 0.82rem; }
+
+    .td-winner {
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+      display: inline-block;
+    }
+
+    .winner-minimax { background: var(--minimax-bg); color: var(--minimax); border: 1px solid var(--minimax-border); }
+    .winner-glm { background: var(--glm-bg); color: var(--glm); border: 1px solid var(--glm-border); }
+    .winner-tie { background: var(--bg-inset); color: var(--text-tertiary); border: 1px solid var(--border-strong); }
+    .winner-none { color: var(--text-tertiary); font-style: italic; font-weight: 400; font-size: 0.8rem; }
+
+    /* ========== BAR CHART ========== */
+    .bar-group {
+      margin: var(--gap-lg) 0;
+    }
+
+    .bar-group-title {
+      font-family: var(--font-sans);
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-tertiary);
+      margin-bottom: var(--gap-md);
+      padding-bottom: var(--gap-xs);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .bar-item {
+      margin-bottom: var(--gap-lg);
+    }
+
+    .bar-label {
+      font-family: var(--font-sans);
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      margin-bottom: var(--gap-xs);
+    }
+
+    .bar-sublabel {
+      font-size: 0.72rem;
+      color: var(--text-tertiary);
+      margin-bottom: 6px;
+    }
+
+    .bar-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 6px;
+    }
+
+    .bar-who {
+      width: 90px;
+      flex-shrink: 0;
+      font-family: var(--font-sans);
+      font-size: 0.75rem;
+      color: var(--text-tertiary);
+      text-align: right;
+    }
+
+    .bar-track {
+      flex: 1;
+      height: 8px;
+      background: var(--bg-subtle);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+      transition: width 1s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .bar-fill.minimax { background: var(--minimax); }
+    .bar-fill.glm { background: var(--glm); }
+
+    .bar-val {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 600;
+      min-width: 60px;
+    }
+
+    .bar-val.minimax { color: var(--minimax); }
+    .bar-val.glm { color: var(--glm); }
+    .bar-val.none { color: var(--text-tertiary); font-style: italic; font-weight: 400; }
+
+    /* ========== ARCHITECTURE DIAGRAM ========== */
+    .arch-diagram {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      padding: var(--gap-lg);
+      margin: var(--gap-xl) 0;
+      overflow-x: auto;
+    }
+
+    .arch-diagram-title {
+      font-family: var(--font-sans);
+      font-size: 0.72rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+      margin-bottom: var(--gap-md);
+      text-align: center;
+    }
+
+    .arch-flow {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      flex-wrap: wrap;
+      font-family: var(--font-sans);
+      font-size: 0.78rem;
+    }
+
+    .arch-node {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius-sm);
+      padding: 8px 14px;
+      color: var(--text-primary);
+      font-weight: 600;
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    .arch-node.highlight {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .arch-node.minimax-node {
+      border-color: var(--minimax-border);
+      color: var(--minimax);
+    }
+
+    .arch-node.glm-node {
+      border-color: var(--glm-border);
+      color: var(--glm);
+    }
+
+    .arch-arrow {
+      color: var(--text-tertiary);
+      font-size: 1.2rem;
+      flex-shrink: 0;
+    }
+
+    /* ========== TIMELINE ========== */
+    .timeline {
+      position: relative;
+      margin: var(--gap-lg) 0;
+    }
+
+    .timeline-item {
+      display: flex;
+      gap: var(--gap-md);
+      padding-bottom: var(--gap-lg);
+      position: relative;
+    }
+
+    .timeline-item:last-child { padding-bottom: 0; }
+
+    .timeline-item::before {
+      content: '';
+      position: absolute;
+      left: 13px;
+      top: 28px;
+      bottom: 0;
+      width: 1px;
+      background: var(--border-strong);
+    }
+
+    .timeline-item:last-child::before { display: none; }
+
+    .timeline-dot {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 0.7rem;
+      font-weight: 800;
+      font-family: var(--font-sans);
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .dot-minimax {
+      background: var(--minimax-bg);
+      color: var(--minimax);
+      border: 1px solid var(--minimax-border);
+    }
+
+    .dot-glm {
+      background: var(--glm-bg);
+      color: var(--glm);
+      border: 1px solid var(--glm-border);
+    }
+
+    .timeline-title {
+      font-family: var(--font-sans);
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--text-heading);
+      margin-bottom: 4px;
+    }
+
+    .timeline-desc {
+      font-size: 0.88rem;
+      color: var(--text-secondary);
+      line-height: 1.65;
+    }
+
+    /* ========== COST CARDS ========== */
+    .cost-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: var(--gap-md);
+      margin: var(--gap-lg) 0;
+    }
+
+    .cost-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      padding: var(--gap-lg);
+      text-align: center;
+    }
+
+    .cost-card.minimax { border-color: var(--minimax-border); }
+    .cost-card.glm { border-color: var(--glm-border); }
+
+    .cost-label {
+      font-family: var(--font-sans);
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-bottom: var(--gap-sm);
+    }
+
+    .cost-card.minimax .cost-label { color: var(--minimax); }
+    .cost-card.glm .cost-label { color: var(--glm); }
+
+    .cost-amount {
+      font-family: var(--font-mono);
+      font-size: 2rem;
+      font-weight: 800;
+      margin: var(--gap-sm) 0;
+    }
+
+    .cost-card.minimax .cost-amount { color: var(--minimax); }
+    .cost-card.glm .cost-amount { color: var(--glm); }
+
+    .cost-unit {
+      font-family: var(--font-sans);
+      font-size: 0.78rem;
+      color: var(--text-tertiary);
+    }
+
+    .cost-note {
+      font-size: 0.8rem;
+      color: var(--text-tertiary);
+      margin-top: var(--gap-sm);
+      line-height: 1.5;
+    }
+
+    /* ========== USE CASE GRID ========== */
+    .usecase-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: var(--gap-md);
+      margin: var(--gap-lg) 0;
+    }
+
+    .usecase-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      padding: var(--gap-lg);
+      transition: border-color .3s;
+    }
+
+    .usecase-card:hover { border-color: var(--border); }
+
+    .usecase-card.minimax-uc:hover { border-color: var(--minimax-border); }
+    .usecase-card.glm-uc:hover { border-color: var(--glm-border); }
+
+    .usecase-icon { font-size: 1.6rem; margin-bottom: var(--gap-sm); }
+    .usecase-title {
+      font-family: var(--font-sans);
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--text-heading);
+      margin-bottom: var(--gap-xs);
+    }
+
+    .usecase-desc {
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+      line-height: 1.55;
+    }
+
+    .usecase-tag {
+      display: inline-block;
+      margin-top: var(--gap-sm);
+      font-family: var(--font-sans);
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .tag-minimax { background: var(--minimax-bg); color: var(--minimax); border: 1px solid var(--minimax-border); }
+    .tag-glm { background: var(--glm-bg); color: var(--glm); border: 1px solid var(--glm-border); }
+    .tag-both { background: var(--bg-inset); color: var(--text-tertiary); border: 1px solid var(--border-strong); }
+
+    /* ========== VERDICT ========== */
+    .verdict-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: var(--gap-lg);
+      margin: var(--gap-xl) 0;
+    }
+
+    .verdict-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      padding: var(--gap-xl);
+    }
+
+    .verdict-card.minimax { border-color: var(--minimax-border); }
+    .verdict-card.glm { border-color: var(--glm-border); }
+
+    .verdict-header {
+      display: flex;
+      align-items: center;
+      gap: var(--gap-sm);
+      margin-bottom: var(--gap-md);
+    }
+
+    .verdict-model {
+      font-family: var(--font-sans);
+      font-weight: 800;
+      font-size: 1.2rem;
+      color: var(--text-heading);
+    }
+
+    .verdict-org {
+      font-family: var(--font-sans);
+      font-size: 0.68rem;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+
+    .verdict-card.minimax .verdict-org { color: var(--minimax); }
+    .verdict-card.glm .verdict-org { color: var(--glm); }
+
+    .pro-con-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+
+    .pro-con-list li {
+      font-family: var(--font-sans);
+      font-size: 0.85rem;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      color: var(--text-secondary);
+    }
+
+    .pro-con-list li:last-child { border-bottom: none; }
+
+    .pro { color: var(--green); font-weight: 700; flex-shrink: 0; }
+    .con { color: var(--red); font-weight: 700; flex-shrink: 0; }
+
+    .verdict-bottom {
+      margin-top: var(--gap-lg);
+      padding-top: var(--gap-lg);
+      border-top: 1px solid var(--border-strong);
+      font-family: var(--font-sans);
+      font-size: 0.85rem;
+      color: var(--text-tertiary);
+      line-height: 1.6;
+    }
+
+    /* ========== SELECTION GUIDE ========== */
+    .selection-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: var(--gap-md);
+      margin: var(--gap-xl) 0;
+    }
+
+    .selection-card {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      padding: var(--gap-lg);
+    }
+
+    .selection-card.minimax-sel { border-color: var(--minimax-border); }
+    .selection-card.glm-sel { border-color: var(--glm-border); }
+
+    .selection-label {
+      font-family: var(--font-sans);
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      margin-bottom: var(--gap-sm);
+    }
+
+    .selection-card.minimax-sel .selection-label { color: var(--minimax); }
+    .selection-card.glm-sel .selection-label { color: var(--glm); }
+    .selection-card.overview-sel .selection-label { color: var(--accent); }
+
+    .selection-card ul {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      font-family: var(--font-sans);
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+    }
+
+    .selection-card li {
+      padding: 5px 0;
+      line-height: 1.5;
+    }
+
+    .selection-card li::before {
+      content: '\2022';
+      color: var(--text-tertiary);
+      margin-right: 6px;
+    }
+
+    /* ========== SOURCES ========== */
+    .sources-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+    }
+
+    .sources-list li {
+      padding: 6px 0;
+    }
+
+    .sources-list a {
+      font-family: var(--font-sans);
+      font-size: 0.82rem;
+      color: var(--text-tertiary);
+    }
+
+    .sources-list a:hover { color: var(--accent); }
+
+    .source-num {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--text-tertiary);
+      margin-right: 6px;
+    }
+
+    /* ========== FOOTER ========== */
+    .article-footer {
+      max-width: var(--content-width);
+      margin: 0 auto;
+      padding: var(--gap-2xl) var(--gap-lg);
+      border-top: 1px solid var(--border-strong);
+      font-family: var(--font-sans);
+      font-size: 0.78rem;
+      color: var(--text-tertiary);
+      text-align: center;
+      line-height: 1.6;
+    }
+
+    /* ========== LANGUAGE TOGGLE ========== */
+    .lang-toggle {
+      background: var(--bg-elevated);
+      border: 1px solid var(--border-strong);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-family: var(--font-sans);
+      font-size: 0.78rem;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      transition: all .2s;
+      color: var(--text-tertiary);
+      margin-left: auto;
+    }
+    .lang-toggle:hover {
+      border-color: var(--accent);
+    }
+    .lang-option {
+      cursor: pointer;
+      transition: color .2s, font-weight .2s;
+    }
+    .lang-option.active {
+      color: var(--accent);
+      font-weight: 600;
+    }
+    .lang-divider {
+      color: var(--border-strong);
+      pointer-events: none;
+    }
+
+    /* ========== SCROLL PROGRESS ========== */
+    .scroll-progress {
+      position: fixed;
+      top: 0;
+      left: 0;
+      height: 2px;
+      background: var(--accent);
+      z-index: 100;
+      transform-origin: left;
+      transform: scaleX(0);
+      transition: transform .1s;
+      opacity: 0.6;
+    }
+
+    /* ========== SECTION ANCHOR OFFSET ========== */
+    section[id] {
+      scroll-margin-top: 40px;
+    }
+
+    /* ========== RESPONSIVE ========== */
+    @media (max-width: 900px) {
+      .toc-sidebar { display: none; }
+      .article { max-width: 100%; }
+      .article-wide { max-width: 100%; }
+      .article-header { max-width: 100%; }
+      .verdict-grid { grid-template-columns: 1fr; }
+      .selection-grid { grid-template-columns: 1fr; }
+      .cost-grid { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 600px) {
+      html { font-size: 15px; }
+      .cost-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- Scroll progress -->
+<div class="scroll-progress" id="scrollProgress"></div>
+
+<!-- Table of Contents Sidebar -->
+<aside class="toc-sidebar" id="tocSidebar">
+  <ol class="toc-list">
+    <li><a href="#architecture" data-i18n="toc_arch">Architecture</a></li>
+    <li><a href="#arch-comparison" data-i18n="toc_comp">Comparison Table</a></li>
+    <li><a href="#arch-diagrams" data-i18n="toc_diag">Diagrams</a></li>
+    <li><a href="#benchmarks" data-i18n="toc_bench">Benchmarks</a></li>
+    <li><a href="#training" data-i18n="toc_train">Training</a></li>
+    <li><a href="#inference" data-i18n="toc_infer">Inference &amp; Cost</a></li>
+    <li><a href="#usecases" data-i18n="toc_use">Use Cases</a></li>
+    <li><a href="#verdict" data-i18n="toc_verdict">Verdict</a></li>
+  </ol>
+</aside>
+
+<!-- ========== ARTICLE HEADER ========== -->
+<header class="article-header">
+  <span class="article-kicker" data-i18n="kicker">Technical Deep Dive</span>
+  <h1 class="article-title" data-i18n="title">MiniMax M2.7 vs GLM-5.1: A Deep Architectural and Performance Analysis</h1>
+  <p class="article-subtitle" data-i18n="subtitle">两大中国顶级开源大模型 — 架构设计、训练方法、Benchmark 性能与工程部署的全方位技术深度解析</p>
+  <div class="article-meta">
+    <span class="article-meta-item">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+      April 14, 2026
+    </span>
+    <span class="meta-divider"></span>
+    <span class="article-meta-item" data-i18n="meta_read">25 min read</span>
+    <span class="meta-divider"></span>
+    <span class="article-meta-item" data-i18n="meta_license">MIT License (both models)</span>
+    <button id="langToggle" class="lang-toggle" aria-label="Switch language">
+      <span class="lang-option active" data-lang="zh">中文</span>
+      <span class="lang-divider">/</span>
+      <span class="lang-option" data-lang="en">EN</span>
+    </button>
+  </div>
+</header>
+
+<!-- ========== ARTICLE BODY ========== -->
+<article class="article">
+
+  <!-- INTRO -->
+  <p data-i18n="intro1">In April 2026, China's open-source AI landscape witnessed two landmark releases within a single week. On April 7th, Zhipu AI open-sourced <strong>GLM-5.1</strong> — a 744B-parameter MoE model trained entirely on Huawei Ascend 910B chips. Five days later, MiniMax released <strong>M2.7</strong>, a 230B-parameter sparse MoE model that had, remarkably, participated in its own training via the OpenClaw agent framework.</p>
+
+  <p data-i18n="intro2">Both models claim performance rivaling top-tier closed-source systems like GPT-5 and Claude Opus. Both are released under the MIT license. Both implement Mixture-of-Experts architectures with 256 experts and ~200K context windows. Yet beneath these surface similarities lie fundamentally different architectural philosophies, training methodologies, and engineering tradeoffs.</p>
+
+  <p data-i18n="intro3">This article dissects both models at the level of detail that matters to engineers making deployment decisions: architecture internals from <code>config.json</code>, real benchmark performance across overlapping and unique evaluations, inference cost analysis, and practical use-case recommendations.</p>
+
+  <!-- KEY TAKEAWAYS -->
+  <div class="takeaway" id="takeawayBox" data-takeaway-label="Key Takeaways">
+    <ul>
+      <li data-i18n="tk1"><strong>MiniMax M2.7</strong> (230B total / 10B active) prioritizes inference efficiency: $0.30/M input tokens, 4.3% activation rate, and built-in prompt caching reduce Agent workflow costs by 40-60%.</li>
+      <li data-i18n="tk2"><strong>GLM-5.1</strong> (744B total / 40B active) pushes maximum capability: SWE-Bench Pro #1 globally at 58.4%, 8-hour autonomous operation, and MLA+DSA architecture for long-context efficiency.</li>
+      <li data-i18n="tk3">Both use 256-expert MoE with Top-8 routing, but GLM-5.1 adds Multi-head Latent Attention (MLA) with LoRA compression and Dynamic Sparse Attention (DSA) — techniques borrowed from DeepSeek.</li>
+      <li data-i18n="tk4">Training stacks diverge sharply: MiniMax on NVIDIA/PyTorch, GLM-5.1 on Huawei Ascend/MindSpore — the first frontier model trained entirely without US chips.</li>
+      <li data-i18n="tk5">For cost-sensitive production APIs, M2.7 is unmatched. For absolute code quality and long autonomous tasks, GLM-5.1 leads.</li>
+    </ul>
+  </div>
+
+  <!-- ========== ARCHITECTURE ========== -->
+  <section id="architecture">
+    <h2 data-i18n="s1_title">1. Architecture Deep Dive</h2>
+
+    <p data-i18n="s1_intro">Both models are built on the Mixture-of-Experts (MoE) paradigm, where a router selects a subset of expert networks for each token, trading total parameter count for inference efficiency. However, the two architectures diverge significantly in their attention mechanisms, parameter allocation, and optimization strategies.</p>
+
+    <h3 data-i18n="s1_1_title">1.1 MiniMax M2.7 — Sparse MoE with GQA</h3>
+
+    <div class="callout minimax">
+      <div class="callout-title" data-i18n="s1_1_ct">Design Philosophy</div>
+      <p data-i18n="s1_1_cp">M2.7's core design principle is "maximum model capacity with minimum activation cost." With only 10B of its 230B parameters active per token (a 4.3% activation rate), it achieves roughly 3x inference throughput compared to dense models of equivalent knowledge capacity. The architecture prioritizes production economics: low inference cost, built-in prompt caching, and compatibility with all major serving frameworks.</p>
+    </div>
+
+    <p data-i18n="s1_1_p1">The architecture uses standard Multi-head Causal Self-Attention with Grouped Query Attention (GQA), employing 8 KV heads for 48 query heads. This 6:1 compression ratio reduces KV cache memory without the complexity of latent compression. Position encoding uses RoPE with an exceptionally large base theta of 5,000,000, supporting the 196,608-token context window. QK RMSNorm provides numerical stability during large-scale training.</p>
+
+    <p data-i18n="s1_1_p2">A notable feature is the inclusion of Multi-Token Prediction (MTP) with <code>num_mtp_modules=3</code> and one MTP transformer layer, enabling speculative decoding for inference acceleration.</p>
+
+    <h3 data-i18n="s1_2_title">1.2 GLM-5.1 — MoE + MLA + DSA</h3>
+
+    <div class="callout glm">
+      <div class="callout-title" data-i18n="s1_2_ct">Design Philosophy</div>
+      <p data-i18n="s1_2_cp">GLM-5.1 borrows and extends the DeepSeek architectural playbook: MoE for compute efficiency, Multi-head Latent Attention (MLA) for KV cache compression, and Dynamic Sparse Attention (DSA) for long-sequence efficiency. The combination of these three techniques, implemented at 744B scale, represents the most architecturally complex open-source model to date. The first 3 layers are dense; all subsequent layers use MoE routing.</p>
+    </div>
+
+    <p data-i18n="s1_2_p1">The MLA mechanism compresses key-value representations through LoRA projections (<code>kv_lora_rank=512</code>, <code>q_lora_rank=2048</code>), reducing KV cache memory by approximately 33%. This is critical for the 202,752-token context window. The effective head dimension for queries and values is expanded to 256 via LoRA, despite the base head dimension being only 64 — a 4x expansion that preserves attention quality while keeping the base computation tractable.</p>
+
+    <p data-i18n="s1_2_p2">DSA (Dynamic Sparse Attention) adds another layer of efficiency: with 32 index heads and a top-2048 selection, it identifies the most relevant attention positions, reducing long-sequence attention computation by 1.5-2x. This is what makes the 200K context window economically viable in production.</p>
+
+    <p data-i18n="s1_2_p3">GLM-5.1 also includes a single MTP speculative decoding layer, achieving an average of 2.76 tokens per step. The router uses a sigmoid scoring function with the <code>noaux_tc</code> top-K method and a routed scaling factor of 2.5.</p>
+  </section>
+
+  <!-- ========== ARCHITECTURE COMPARISON TABLE ========== -->
+  <section id="arch-comparison">
+    <h2 data-i18n="s2_title">2. Architecture Comparison Table</h2>
+
+    <p data-i18n="s2_intro">The following table presents a parameter-by-parameter comparison extracted directly from each model's <code>config.json</code>. This is the data that actually determines how these models behave at inference time.</p>
+
+    <div class="article-wide">
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Parameter</th>
+              <th>MiniMax M2.7</th>
+              <th>GLM-5.1</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="td-param">Architecture</td>
+              <td class="td-minimax">Sparse MoE</td>
+              <td class="td-glm">MoE + MLA + DSA</td>
+            </tr>
+            <tr>
+              <td class="td-param">Total Parameters</td>
+              <td class="td-mono">229B</td>
+              <td class="td-mono">744B</td>
+            </tr>
+            <tr>
+              <td class="td-param">Active Parameters</td>
+              <td class="td-mono">10B</td>
+              <td class="td-mono">40B</td>
+            </tr>
+            <tr>
+              <td class="td-param">Activation Rate</td>
+              <td class="td-mono">4.3%</td>
+              <td class="td-mono">5.4%</td>
+            </tr>
+            <tr>
+              <td class="td-param">Layers</td>
+              <td class="td-mono">62</td>
+              <td class="td-mono">78</td>
+            </tr>
+            <tr>
+              <td class="td-param">Hidden Size</td>
+              <td class="td-mono">3,072</td>
+              <td class="td-mono">6,144</td>
+            </tr>
+            <tr>
+              <td class="td-param">Attention Heads</td>
+              <td class="td-mono">48</td>
+              <td class="td-mono">64</td>
+            </tr>
+            <tr>
+              <td class="td-param">KV Heads</td>
+              <td class="td-mono">8 (GQA)</td>
+              <td class="td-mono">64 (MLA compressed)</td>
+            </tr>
+            <tr>
+              <td class="td-param">Head Dimension</td>
+              <td class="td-mono">128</td>
+              <td class="td-mono">64 (QK/V: 256 via LoRA)</td>
+            </tr>
+            <tr>
+              <td class="td-param">MLP Intermediate</td>
+              <td class="td-mono">1,536</td>
+              <td class="td-mono">12,288 (shared) / 2,048 (MoE)</td>
+            </tr>
+            <tr>
+              <td class="td-param">Total Experts</td>
+              <td class="td-mono">256</td>
+              <td class="td-mono">256 routed + 1 shared</td>
+            </tr>
+            <tr>
+              <td class="td-param">Active Experts</td>
+              <td class="td-mono">8 (Top-K)</td>
+              <td class="td-mono">8 (Top-K)</td>
+            </tr>
+            <tr>
+              <td class="td-param">Dense Layers</td>
+              <td class="td-mono">0 (all MoE)</td>
+              <td class="td-mono">3</td>
+            </tr>
+            <tr>
+              <td class="td-param">Vocabulary Size</td>
+              <td class="td-mono">200,064</td>
+              <td class="td-mono">154,880</td>
+            </tr>
+            <tr>
+              <td class="td-param">Context Window</td>
+              <td class="td-mono">196,608</td>
+              <td class="td-mono">202,752</td>
+            </tr>
+            <tr>
+              <td class="td-param">Position Encoding</td>
+              <td class="td-mono">RoPE (&#952;=5M)</td>
+              <td class="td-mono">RoPE</td>
+            </tr>
+            <tr>
+              <td class="td-param">Normalization</td>
+              <td class="td-mono">QK RMSNorm</td>
+              <td class="td-mono">RMSNorm</td>
+            </tr>
+            <tr>
+              <td class="td-param">KV Compression</td>
+              <td class="td-mono">None (GQA)</td>
+              <td class="td-mono">MLA (LoRA rank 512)</td>
+            </tr>
+            <tr>
+              <td class="td-param">Sparse Attention</td>
+              <td class="td-mono">None</td>
+              <td class="td-mono">DSA (32 index heads, top-2048)</td>
+            </tr>
+            <tr>
+              <td class="td-param">MTP Heads</td>
+              <td class="td-mono">3 modules</td>
+              <td class="td-mono">1 layer</td>
+            </tr>
+            <tr>
+              <td class="td-param">Activation Function</td>
+              <td class="td-mono">SiLU</td>
+              <td class="td-mono">SiLU</td>
+            </tr>
+            <tr>
+              <td class="td-param">Router Scoring</td>
+              <td class="td-mono">Top-K</td>
+              <td class="td-mono">sigmoid / noaux_tc</td>
+            </tr>
+            <tr>
+              <td class="td-param">Routed Scaling Factor</td>
+              <td class="td-mono">—</td>
+              <td class="td-mono">2.5</td>
+            </tr>
+            <tr>
+              <td class="td-param">Training Framework</td>
+              <td class="td-mono">PyTorch / NVIDIA</td>
+              <td class="td-mono">Huawei MindSpore / Ascend 910B</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <p data-i18n="s2_obs_title">Several observations stand out from this comparison:</p>
+
+    <ul>
+      <li data-i18n="s2_obs1"><strong>3.2x parameter gap</strong>: GLM-5.1's 744B total parameters dwarf M2.7's 229B, but the activation gap is 4x (40B vs 10B). GLM-5.1 invests more compute per token.</li>
+      <li data-i18n="s2_obs2"><strong>Shared expert</strong>: GLM-5.1's 257th "shared expert" ensures common knowledge is always available, while M2.7 relies entirely on routed experts.</li>
+      <li data-i18n="s2_obs3"><strong>MLA vs GQA</strong>: GLM-5.1's LoRA-based KV compression (rank 512) is architecturally more sophisticated than M2.7's straightforward GQA (8 KV heads for 48 Q heads), but also more complex to implement and optimize.</li>
+      <li data-i18n="s2_obs4"><strong>Dense warmup layers</strong>: GLM-5.1 dedicates its first 3 layers to dense computation before switching to MoE, which may improve learning of fundamental representations.</li>
+    </ul>
+  </section>
+
+  <!-- ========== ARCHITECTURE DIAGRAMS ========== -->
+  <section id="arch-diagrams">
+    <h2 data-i18n="s3_title">3. Architecture Flow Diagrams</h2>
+
+    <p data-i18n="s3_intro">The following block diagrams illustrate the data flow through each model's core architectural components.</p>
+
+    <div class="article-wide">
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-lg);">
+        <!-- MiniMax Diagram -->
+        <div class="arch-diagram">
+          <div class="arch-diagram-title">MiniMax M2.7 — Data Flow</div>
+          <div class="arch-flow" style="flex-direction: column; align-items: center; gap: 8px;">
+            <div class="arch-node">Input Token</div>
+            <div class="arch-arrow">&#8595;</div>
+            <div class="arch-node minimax-node">RoPE (&#952;=5M)</div>
+            <div class="arch-arrow">&#8595;</div>
+            <div class="arch-node">QK RMSNorm</div>
+            <div class="arch-arrow">&#8595;</div>
+            <div class="arch-node minimax-node">GQA Attention (48Q / 8KV)</div>
+            <div class="arch-arrow">&#8595;</div>
+            <div class="arch-node highlight">Top-K Router (8 of 256)</div>
+            <div class="arch-arrow">&#8595;</div>
+            <div class="arch-node minimax-node">8 Active Experts</div>
+            <div class="arch-arrow">&#8595;</div>
+            <div class="arch-node">MTP (3 modules)</div>
+            <div class="arch-arrow">&#8595;</div>
+            <div class="arch-node">Output</div>
+          </div>
+        </div>
+
+        <!-- GLM Diagram -->
+        <div class="arch-diagram">
+          <div class="arch-diagram-title">GLM-5.1 — Data Flow</div>
+          <div class="arch-flow" style="flex-direction: column; align-items: center; gap: 8px;">
+            <div class="arch-node">Input Token</div>
+            <div class="arch-arrow">&#8595;</div>
+            <div class="arch-node">Dense Layers (1-3)</div>
+            <div class="arch-arrow">&#8595;</div>
+            <div class="arch-node highlight">Top-K Router (8 of 256+1)</div>
+            <div class="arch-arrow">&#8595;</div>
+            <div class="arch-node glm-node">8 Routed + 1 Shared Expert</div>
+            <div class="arch-arrow">&#8595;</div>
+            <div class="arch-node glm-node">MLA Attention (LoRA r=512)</div>
+            <div class="arch-arrow">&#8595;</div>
+            <div class="arch-node glm-node">DSA (32 heads, top-2048)</div>
+            <div class="arch-arrow">&#8595;</div>
+            <div class="arch-node">MTP (1 layer, ~2.76 tok/step)</div>
+            <div class="arch-arrow">&#8595;</div>
+            <div class="arch-node">Output</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <p data-i18n="s3_conclusion">The diagrams reveal a key architectural difference: GLM-5.1 applies its advanced attention mechanisms (MLA, DSA) <em>after</em> expert routing, within the MoE layers themselves. MiniMax M2.7 uses a simpler sequential flow where GQA attention precedes expert routing. GLM-5.1's approach allows the sparse attention to operate on already-expert-selected features, potentially improving the quality of long-range dependencies.</p>
+  </section>
+
+  <!-- ========== BENCHMARKS ========== -->
+  <section id="benchmarks">
+    <h2 data-i18n="s4_title">4. Benchmark Performance</h2>
+
+    <p data-i18n="s4_intro">Benchmark coverage between the two models is partially overlapping — each has unique evaluations that the other hasn't published. Where they do compete head-to-head, the margins are tight. The following visualization shows key benchmarks where at least one model has published scores.</p>
+
+    <div class="article-wide">
+      <div style="background: var(--bg-elevated); border: 1px solid var(--border-strong); border-radius: var(--radius); padding: var(--gap-xl); margin: var(--gap-xl) 0;">
+
+        <div class="bar-group">
+          <div class="bar-group-title">Software Engineering &amp; Coding</div>
+
+          <div class="bar-item">
+            <div class="bar-label">SWE-Bench Pro <span style="font-size:.7rem;color:var(--text-tertiary);">— 多语言软件工程全能测试</span></div>
+            <div class="bar-row">
+              <span class="bar-who">M2.7</span>
+              <div class="bar-track"><div class="bar-fill minimax" style="width: 56.22%"></div></div>
+              <span class="bar-val minimax">56.22%</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-who">GLM-5.1</span>
+              <div class="bar-track"><div class="bar-fill glm" style="width: 58.4%"></div></div>
+              <span class="bar-val glm">58.4%</span>
+            </div>
+          </div>
+
+          <div class="bar-item">
+            <div class="bar-label">Terminal Bench 2 <span style="font-size:.7rem;color:var(--text-tertiary);">— 系统级终端任务</span></div>
+            <div class="bar-row">
+              <span class="bar-who">M2.7</span>
+              <div class="bar-track"><div class="bar-fill minimax" style="width: 57.0%"></div></div>
+              <span class="bar-val minimax">57.0%</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-who">GLM-5.1</span>
+              <div class="bar-track"><div class="bar-fill glm" style="width: 54.9%"></div></div>
+              <span class="bar-val glm">54.9%</span>
+            </div>
+          </div>
+
+          <div class="bar-item">
+            <div class="bar-label">VIBE-Pro <span style="font-size:.7rem;color:var(--text-tertiary);">— 仓库级代码生成</span></div>
+            <div class="bar-row">
+              <span class="bar-who">M2.7</span>
+              <div class="bar-track"><div class="bar-fill minimax" style="width: 55.6%"></div></div>
+              <span class="bar-val minimax">55.6%</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-who">GLM-5.1</span>
+              <div class="bar-track"><div class="bar-fill glm" style="width: 0%"></div></div>
+              <span class="bar-val none">未公开</span>
+            </div>
+          </div>
+
+          <div class="bar-item">
+            <div class="bar-label">NL2Repo <span style="font-size:.7rem;color:var(--text-tertiary);">— 自然语言到代码仓库</span></div>
+            <div class="bar-row">
+              <span class="bar-who">M2.7</span>
+              <div class="bar-track"><div class="bar-fill minimax" style="width: 39.8%"></div></div>
+              <span class="bar-val minimax">39.8%</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-who">GLM-5.1</span>
+              <div class="bar-track"><div class="bar-fill glm" style="width: 0%"></div></div>
+              <span class="bar-val none">未公开</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="bar-group">
+          <div class="bar-group-title">Agent Capabilities &amp; Agentic</div>
+
+          <div class="bar-item">
+            <div class="bar-label">CyberGym <span style="font-size:.7rem;color:var(--text-tertiary);">— 1507 个真实任务端到端</span></div>
+            <div class="bar-row">
+              <span class="bar-who">M2.7</span>
+              <div class="bar-track"><div class="bar-fill minimax" style="width: 0%"></div></div>
+              <span class="bar-val none">未公开</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-who">GLM-5.1</span>
+              <div class="bar-track"><div class="bar-fill glm" style="width: 68.7%"></div></div>
+              <span class="bar-val glm">68.7%</span>
+            </div>
+          </div>
+
+          <div class="bar-item">
+            <div class="bar-label">MLE Bench Lite <span style="font-size:.7rem;color:var(--text-tertiary);">— 自主机器学习实验</span></div>
+            <div class="bar-row">
+              <span class="bar-who">M2.7</span>
+              <div class="bar-track"><div class="bar-fill minimax" style="width: 66.6%"></div></div>
+              <span class="bar-val minimax">66.6% 奖牌率</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-who">GLM-5.1</span>
+              <div class="bar-track"><div class="bar-fill glm" style="width: 0%"></div></div>
+              <span class="bar-val none">未公开</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="bar-group">
+          <div class="bar-group-title">Document Processing &amp; Office</div>
+
+          <div class="bar-item">
+            <div class="bar-label">GDPval-AA <span style="font-size:.7rem;color:var(--text-tertiary);">— 文档处理 ELO</span></div>
+            <div class="bar-row">
+              <span class="bar-who">M2.7</span>
+              <div class="bar-track"><div class="bar-fill minimax" style="width: 74.75%"></div></div>
+              <span class="bar-val minimax">ELO 1495</span>
+            </div>
+            <div class="bar-row">
+              <span class="bar-who">GLM-5.1</span>
+              <div class="bar-track"><div class="bar-fill glm" style="width: 0%"></div></div>
+              <span class="bar-val none">未公开</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <h3 data-i18n="s4_1_title">4.1 Detailed Benchmark Results</h3>
+
+    <div class="article-wide">
+      <div class="table-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Benchmark</th>
+              <th>Description</th>
+              <th>MiniMax M2.7</th>
+              <th>GLM-5.1</th>
+              <th>Winner</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td class="td-param">SWE-Bench Pro</td>
+              <td>多语言软件工程 · 全球最严苛编程测试</td>
+              <td class="td-minimax">56.22%</td>
+              <td class="td-glm">58.4%</td>
+              <td><span class="td-winner winner-glm">GLM-5.1 #1 全球</span></td>
+            </tr>
+            <tr>
+              <td class="td-param">Terminal Bench 2</td>
+              <td>系统级终端任务 · 要求高系统理解力</td>
+              <td class="td-minimax">57.0%</td>
+              <td class="td-glm">综合 54.9%</td>
+              <td><span class="td-winner winner-minimax">MiniMax M2.7</span></td>
+            </tr>
+            <tr>
+              <td class="td-param">VIBE-Pro</td>
+              <td>仓库级代码生成 · 端到端项目交付</td>
+              <td class="td-minimax">55.6%</td>
+              <td style="color:var(--text-tertiary); font-style:italic; font-size:.82rem;">—</td>
+              <td><span class="td-winner winner-minimax">MiniMax M2.7</span></td>
+            </tr>
+            <tr>
+              <td class="td-param">NL2Repo</td>
+              <td>自然语言到代码仓库 · 综合理解能力</td>
+              <td class="td-minimax">39.8%</td>
+              <td style="color:var(--text-tertiary); font-style:italic; font-size:.82rem;">—</td>
+              <td><span class="td-winner winner-minimax">MiniMax M2.7</span></td>
+            </tr>
+            <tr>
+              <td class="td-param">CyberGym</td>
+              <td>1507 个真实任务端到端评测</td>
+              <td style="color:var(--text-tertiary); font-style:italic; font-size:.82rem;">—</td>
+              <td class="td-glm">68.7%</td>
+              <td><span class="td-winner winner-glm">GLM-5.1</span></td>
+            </tr>
+            <tr>
+              <td class="td-param">MLE Bench Lite</td>
+              <td>OpenAI 自主机器学习实验 · 9 金牌</td>
+              <td class="td-minimax">66.6% 奖牌率</td>
+              <td style="color:var(--text-tertiary); font-style:italic; font-size:.82rem;">—</td>
+              <td><span class="td-winner winner-minimax">MiniMax M2.7</span></td>
+            </tr>
+            <tr>
+              <td class="td-param">GDPval-AA</td>
+              <td>文档处理 ELO 评分 · 开源最强</td>
+              <td class="td-minimax">ELO 1495</td>
+              <td style="color:var(--text-tertiary); font-style:italic; font-size:.82rem;">—</td>
+              <td><span class="td-winner winner-minimax">M2.7 开源最强</span></td>
+            </tr>
+            <tr>
+              <td class="td-param">幻觉指数 (AA-Omniscience)</td>
+              <td>M2.5 为 -40，M2.7 跃升至 +1</td>
+              <td class="td-minimax">+1 (M2.5: -40)</td>
+              <td style="color:var(--text-tertiary); font-style:italic; font-size:.82rem;">—</td>
+              <td><span class="td-winner winner-minimax">大幅改善</span></td>
+            </tr>
+            <tr>
+              <td class="td-param">MM Claw 合规率</td>
+              <td>40 个复杂技能 (&gt;2000 tokens) 合规率</td>
+              <td class="td-minimax">97%</td>
+              <td style="color:var(--text-tertiary); font-style:italic; font-size:.82rem;">—</td>
+              <td><span class="td-winner winner-minimax">MiniMax M2.7</span></td>
+            </tr>
+            <tr>
+              <td class="td-param">持续自主工作时长</td>
+              <td>无人工干预连续工作时间</td>
+              <td style="color:var(--text-tertiary); font-style:italic; font-size:.82rem;">未公开</td>
+              <td class="td-glm">8 小时</td>
+              <td><span class="td-winner winner-glm">GLM-5.1 首创</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <p data-i18n="s4_conclusion">The benchmark picture is nuanced. Where they overlap, GLM-5.1 wins the single most prestigious coding benchmark (SWE-Bench Pro), while M2.7 wins Terminal Bench 2. But M2.7 has published results in 6 benchmarks where GLM-5.1 has not (VIBE-Pro, NL2Repo, MLE Bench Lite, GDPval-AA, hallucination index, MM Claw compliance), suggesting either broader testing or more selective disclosure from Zhipu AI.</p>
+
+    <div class="callout">
+      <div class="callout-title" data-i18n="s4_note_title">Important Context</div>
+      <p data-i18n="s4_note">Direct benchmark comparison is complicated by non-overlapping evaluation sets. M2.7 dominates in document processing (GDPval-AA ELO 1495), ML competition tasks (MLE Bench Lite 66.6% medal rate with 9 golds), and practical code generation (VIBE-Pro 55.6%). GLM-5.1 dominates in pure software engineering (SWE-Bench Pro 58.4%, #1 globally) and agentic tasks (CyberGym 68.7%, 8-hour autonomous operation). The "best" model depends heavily on your specific use case.</p>
+    </div>
+  </section>
+
+  <!-- ========== TRAINING ========== -->
+  <section id="training">
+    <h2 data-i18n="s5_title">5. Training Methodology &amp; Self-Evolution</h2>
+
+    <p data-i18n="s5_intro">Perhaps the most fascinating aspect of both models is their approach to self-improvement. Both employ forms of self-evolution during post-training, but the mechanisms are entirely different.</p>
+
+    <div class="article-wide">
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-xl);">
+        <!-- MiniMax Training -->
+        <div>
+          <h3 style="margin-top:0; color: var(--minimax);" data-i18n="s5_mm_title">MiniMax M2.7 — OpenClaw Self-Evolution</h3>
+          <div class="timeline">
+            <div class="timeline-item">
+              <div class="timeline-dot dot-minimax">1</div>
+              <div>
+                <div class="timeline-title" data-i18n="s5_mm1_t">Self-built RL Training Framework</div>
+                <div class="timeline-desc" data-i18n="s5_mm1_d">M2.7 used the OpenClaw Agent framework to autonomously build its own reinforcement learning training suite — the first MiniMax model to participate in its own development.</div>
+              </div>
+            </div>
+            <div class="timeline-item">
+              <div class="timeline-dot dot-minimax">2</div>
+              <div>
+                <div class="timeline-title" data-i18n="s5_mm2_t">100+ Rounds of Autonomous Optimization</div>
+                <div class="timeline-desc" data-i18n="s5_mm2_d">OpenClaw ran over 100 rounds of self-directed optimization: automatically searching for optimal sampling parameter combinations (temperature, frequency penalty, presence penalty), designing more specific workflow guidelines, and adding deadlock detection to agent loops.</div>
+              </div>
+            </div>
+            <div class="timeline-item">
+              <div class="timeline-dot dot-minimax">3</div>
+              <div>
+                <div class="timeline-title" data-i18n="s5_mm3_t">30% Performance Improvement</div>
+                <div class="timeline-desc" data-i18n="s5_mm3_d">Without human intervention, performance improved 30% on internal evaluation sets covering personal learning planning, office document processing, scheduled research, investment advisory, and code development scenarios.</div>
+              </div>
+            </div>
+            <div class="timeline-item">
+              <div class="timeline-dot dot-minimax">4</div>
+              <div>
+                <div class="timeline-title" data-i18n="s5_mm4_t">Handling 30-50% of RL Workflows</div>
+                <div class="timeline-desc" data-i18n="s5_mm4_d">In MiniMax's internal RL team's actual workflow, M2.7 can now handle 30-50% of work end-to-end, with humans only involved in key decisions and discussions.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- GLM Training -->
+        <div>
+          <h3 style="margin-top:0; color: var(--glm);" data-i18n="s5_glm_title">GLM-5.1 — Slime Async RL + Strategic Resets</h3>
+          <div class="timeline">
+            <div class="timeline-item">
+              <div class="timeline-dot dot-glm">1</div>
+              <div>
+                <div class="timeline-title" data-i18n="s5_g1_t">100,000 Ascend 910B Pre-training</div>
+                <div class="timeline-desc" data-i18n="s5_g1_d">The GLM-5 base model was pre-trained on 100,000 Huawei Ascend 910B chips using the MindSpore framework, with 28.5T tokens of training data — entirely without NVIDIA hardware.</div>
+              </div>
+            </div>
+            <div class="timeline-item">
+              <div class="timeline-dot dot-glm">2</div>
+              <div>
+                <div class="timeline-title" data-i18n="s5_g2_t">Slime Async RL Infrastructure</div>
+                <div class="timeline-desc" data-i18n="s5_g2_d">Zhipu AI's custom "Slime" asynchronous reinforcement learning infrastructure dramatically improves training throughput and efficiency. GLM-5.1 is a pure post-training upgrade from GLM-5 (no additional pre-training).</div>
+              </div>
+            </div>
+            <div class="timeline-item">
+              <div class="timeline-dot dot-glm">3</div>
+              <div>
+                <div class="timeline-title" data-i18n="s5_g3_t">600+ Iterations · 6000+ Tool Calls</div>
+                <div class="timeline-desc" data-i18n="s5_g3_d">In a performance demonstration, the model underwent 600+ iterations and 6000+ tool calls, ultimately reaching 21,500 queries per second (6x improvement over the previous best), with the model autonomously planning its optimization strategy.</div>
+              </div>
+            </div>
+            <div class="timeline-item">
+              <div class="timeline-dot dot-glm">4</div>
+              <div>
+                <div class="timeline-title" data-i18n="s5_g4_t">6 Structural Strategy Shifts</div>
+                <div class="timeline-desc" data-i18n="s5_g4_d">During iteration, the model autonomously triggered 6 fundamental strategy changes: switching from exhaustive search to clustering analysis around round 90; introducing a coarse-to-fine two-stage pipeline around round 240 — each initiated independently by the model.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <h3 data-i18n="s5_1_title">5.1 Compute Infrastructure</h3>
+
+    <div class="article-wide">
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-xl);">
+        <div class="callout minimax" style="margin-top:0;">
+          <div class="callout-title" data-i18n="s5_infra_mm">MiniMax M2.7 — NVIDIA Ecosystem</div>
+          <p data-i18n="s5_infra_mm_d">Full support for NVIDIA NIM + SGLang + vLLM deployment. Security agent environment via NVIDIA NemoClaw. Open-source weights first released through NVIDIA's platform. Standard PyTorch training stack.</p>
+        </div>
+        <div class="callout glm" style="margin-top:0;">
+          <div class="callout-title" data-i18n="s5_infra_glm">GLM-5.1 — Huawei Ascend Stack</div>
+          <p data-i18n="s5_infra_glm_d">100,000 Ascend 910B chips (~320 TFLOPS FP16), MindSpore framework, SMIC 7nm DUV process, completely free of US chip dependencies. The first case of a frontier model reaching top-tier performance under Entity List sanctions.</p>
+        </div>
+      </div>
+    </div>
+
+    <p data-i18n="s5_conclusion">The training infrastructure difference is historically significant. GLM-5.1 proves that frontier-scale model training is achievable without any NVIDIA hardware — a milestone with profound implications for the global AI supply chain. MiniMax's approach, while using conventional NVIDIA infrastructure, is notable for the model's self-participation in its own RL training via OpenClaw.</p>
+  </section>
+
+  <!-- ========== INFERENCE & COST ========== -->
+  <section id="inference">
+    <h2 data-i18n="s6_title">6. Inference Deployment &amp; Cost Analysis</h2>
+
+    <p data-i18n="s6_intro">For engineering teams evaluating these models, inference cost and deployment complexity are often the deciding factor — sometimes more so than raw benchmark scores.</p>
+
+    <h3 data-i18n="s6_1_title">6.1 API Pricing (Official)</h3>
+
+    <div class="article-wide">
+      <div class="cost-grid">
+        <div class="cost-card minimax">
+          <div class="cost-label" data-i18n="cost_mm_in">MiniMax M2.7 · Input</div>
+          <div class="cost-amount">$0.30</div>
+          <div class="cost-unit">/ 1M tokens</div>
+          <div class="cost-note" data-i18n="cost_mm_in_n">Built-in prompt caching; 40-60% savings in multi-turn conversations</div>
+        </div>
+        <div class="cost-card minimax">
+          <div class="cost-label" data-i18n="cost_mm_out">MiniMax M2.7 · Output</div>
+          <div class="cost-amount">$1.20</div>
+          <div class="cost-unit">/ 1M tokens</div>
+          <div class="cost-note" data-i18n="cost_mm_out_n">Same price on OpenRouter; 3-5x cheaper than comparable models</div>
+        </div>
+        <div class="cost-card glm">
+          <div class="cost-label" data-i18n="cost_glm_in">GLM-5.1 · Input</div>
+          <div class="cost-amount">~$3</div>
+          <div class="cost-unit" data-i18n="cost_glm_in_u">/ 1M tokens (GLM Coding Plan)</div>
+          <div class="cost-note" data-i18n="cost_glm_in_n">94.6% cost/performance ratio vs Claude Opus 4.6</div>
+        </div>
+        <div class="cost-card glm">
+          <div class="cost-label" data-i18n="cost_glm_self">GLM-5.1 · Self-hosted</div>
+          <div class="cost-amount" data-i18n="cost_glm_self_a">Free</div>
+          <div class="cost-unit">MIT License</div>
+          <div class="cost-note" data-i18n="cost_glm_self_n">Hugging Face weights; no usage restrictions</div>
+        </div>
+      </div>
+    </div>
+
+    <p data-i18n="s6_pricing_gap">The pricing gap is substantial: MiniMax M2.7's API is approximately <strong>10x cheaper</strong> for input tokens ($0.30 vs ~$3 per million). This is a direct consequence of its 4x lower activation count (10B vs 40B). For high-throughput production APIs, this difference compounds rapidly.</p>
+
+    <h3 data-i18n="s6_2_title">6.2 Deployment Options</h3>
+
+    <div class="article-wide">
+      <div style="display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-xl);">
+        <div>
+          <h4 style="color: var(--minimax); margin-bottom: var(--gap-md);" data-i18n="s6_deploy_mm">MiniMax M2.7</h4>
+          <ul style="font-size: 0.88rem;">
+            <li data-i18n="s6_mm_d1"><code>SGLang</code> — High-performance structured generation, ideal for Agent scenarios</li>
+            <li data-i18n="s6_mm_d2"><code>vLLM</code> — Production-grade LLM serving with PagedAttention memory optimization</li>
+            <li data-i18n="s6_mm_d3"><code>Transformers</code> — HuggingFace standard interface for rapid prototyping</li>
+            <li data-i18n="s6_mm_d4"><code>Ollama</code> — One-command local deployment</li>
+          </ul>
+          <p style="margin-top: var(--gap-md); font-size: 0.85rem;" data-i18n="s6_mm_agent"><strong>Agent ecosystem:</strong> Native OpenClaw support; NVIDIA NemoClaw security environment; standard OpenAI-compatible API; compatible with Claude Code, Cline, and other coding tools.</p>
+        </div>
+        <div>
+          <h4 style="color: var(--glm); margin-bottom: var(--gap-md);" data-i18n="s6_deploy_glm">GLM-5.1</h4>
+          <ul style="font-size: 0.88rem;">
+            <li data-i18n="s6_glm_d1"><code>NVIDIA NeMo AutoModel</code> — Architecture identifier <code>glm_moe_dsa</code></li>
+            <li data-i18n="s6_glm_d2"><code>Transformers</code> — HuggingFace standard interface</li>
+            <li data-i18n="s6_glm_d3"><code>vLLM</code> — Community adaptation in progress</li>
+            <li data-i18n="s6_glm_d4">MTP acceleration: ~2.76 tokens/step, ~2.76x inference speedup</li>
+          </ul>
+          <p style="margin-top: var(--gap-md); font-size: 0.85rem;" data-i18n="s6_glm_hw"><strong>Hardware:</strong> Official FP8 quantized weights available, significantly reducing VRAM requirements while preserving performance. Compatible with Claude Code, OpenClaw, Cline.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== USE CASES ========== -->
+  <section id="usecases">
+    <h2 data-i18n="s7_title">7. Recommended Use Cases</h2>
+
+    <p data-i18n="s7_intro">Based on architectural strengths and benchmark performance, each model has distinct domains where it excels.</p>
+
+    <div class="article-wide">
+      <div class="usecase-grid">
+        <div class="usecase-card minimax-uc">
+          <div class="usecase-icon">🤖</div>
+          <div class="usecase-title" data-i18n="uc1_t">Multi-Agent Team Collaboration</div>
+          <div class="usecase-desc" data-i18n="uc1_d">M2.7 natively supports Agent Teams, designed for multi-agent collaborative workflows — ideal for complex automated research and engineering pipelines.</div>
+          <span class="usecase-tag tag-minimax">MiniMax M2.7</span>
+        </div>
+
+        <div class="usecase-card glm-uc">
+          <div class="usecase-icon">⏱️</div>
+          <div class="usecase-title" data-i18n="uc2_t">8-Hour Autonomous Engineering</div>
+          <div class="usecase-desc" data-i18n="uc2_d">GLM-5.1 is the only open-source model tested for 8-hour continuous autonomous operation — suitable for extended software engineering and research exploration tasks.</div>
+          <span class="usecase-tag tag-glm">GLM-5.1</span>
+        </div>
+
+        <div class="usecase-card minimax-uc">
+          <div class="usecase-icon">📄</div>
+          <div class="usecase-title" data-i18n="uc3_t">Enterprise Document Automation</div>
+          <div class="usecase-desc" data-i18n="uc3_d">GDPval-AA ELO 1495 (highest open-source), combined with built-in prompt caching — extremely low Excel/PPT/Word processing cost for high-frequency office automation.</div>
+          <span class="usecase-tag tag-minimax">MiniMax M2.7</span>
+        </div>
+
+        <div class="usecase-card glm-uc">
+          <div class="usecase-icon">🏆</div>
+          <div class="usecase-title" data-i18n="uc4_t">SWE-Bench Level Software Engineering</div>
+          <div class="usecase-desc" data-i18n="uc4_d">SWE-Bench Pro global #1 (58.4%), CyberGym 68.7 — suited for complex engineering tasks requiring real codebase understanding.</div>
+          <span class="usecase-tag tag-glm">GLM-5.1</span>
+        </div>
+
+        <div class="usecase-card minimax-uc">
+          <div class="usecase-icon">📈</div>
+          <div class="usecase-title" data-i18n="uc5_t">ML Competitions &amp; Research</div>
+          <div class="usecase-desc" data-i18n="uc5_d">MLE Bench Lite 66.6% medal rate with 9 golds, tied with Gemini-3.1. Ideal for automated ML experiments, hyperparameter search, and model tuning.</div>
+          <span class="usecase-tag tag-minimax">MiniMax M2.7</span>
+        </div>
+
+        <div class="usecase-card glm-uc">
+          <div class="usecase-icon">🔒</div>
+          <div class="usecase-title" data-i18n="uc6_t">Privacy-Sensitive Local Deployment</div>
+          <div class="usecase-desc" data-i18n="uc6_d">MIT License + FP8 quantized weights. GLM-5.1 can run fully locally with no data exfiltration risk — suitable for finance, healthcare, and government.</div>
+          <span class="usecase-tag tag-glm">GLM-5.1</span>
+        </div>
+
+        <div class="usecase-card minimax-uc">
+          <div class="usecase-icon">💰</div>
+          <div class="usecase-title" data-i18n="uc7_t">High-Concurrency Low-Cost API</div>
+          <div class="usecase-desc" data-i18n="uc7_d">$0.30/$1.20 per M tokens. 10B active parameters ensure 3x inference throughput vs comparable models — ideal for high-QPS commercial API services.</div>
+          <span class="usecase-tag tag-minimax">MiniMax M2.7</span>
+        </div>
+
+        <div class="usecase-card glm-uc">
+          <div class="usecase-icon">🇨🇳</div>
+          <div class="usecase-title" data-i18n="uc8_t">Domestic Substitution &amp; Compliance</div>
+          <div class="usecase-desc" data-i18n="uc8_d">Entirely trained on Huawei Ascend + MindSpore, with zero NVIDIA dependency — uniquely valuable for government and SOE deployments requiring domestic technology stacks.</div>
+          <span class="usecase-tag tag-glm">GLM-5.1</span>
+        </div>
+
+        <div class="usecase-card">
+          <div class="usecase-icon">🔧</div>
+          <div class="usecase-title" data-i18n="uc9_t">DevOps Automation</div>
+          <div class="usecase-desc" data-i18n="uc9_d">Both models excel at system-level understanding: M2.7 can resolve production incidents in 3 minutes; GLM-5.1 can autonomously iterate hundreds of rounds for operations optimization.</div>
+          <span class="usecase-tag tag-both" data-i18n="uc9_tag">Both</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ========== VERDICT ========== -->
+  <section id="verdict">
+    <h2 data-i18n="s8_title">8. Verdict &amp; Selection Guide</h2>
+
+    <p data-i18n="s8_intro">Both models represent the state of the art in open-source AI as of April 2026. Both reach GPT-5 / Claude Opus-level performance. Both are MIT-licensed. The question isn't which is "better" — it's which is better <em>for your specific requirements</em>.</p>
+
+    <div class="article-wide">
+      <div class="verdict-grid">
+        <div class="verdict-card minimax">
+          <div class="verdict-header">
+            <span style="font-size:1.4rem;">⚡</span>
+            <div>
+              <div class="verdict-org">MiniMax</div>
+              <div class="verdict-model">M2.7</div>
+            </div>
+          </div>
+          <ul class="pro-con-list">
+            <li data-i18n="mm_pro1"><span class="pro">+</span>Only 10B active params — extremely low inference cost (~$0.30/M)</li>
+            <li data-i18n="mm_pro2"><span class="pro">+</span>Terminal Bench 2, VIBE-Pro, document processing all excellent</li>
+            <li data-i18n="mm_pro3"><span class="pro">+</span>MLE Bench Lite 66.6% medal rate — leading in ML research automation</li>
+            <li data-i18n="mm_pro4"><span class="pro">+</span>Hallucination index jumped from -40 to +1 — major reliability improvement</li>
+            <li data-i18n="mm_pro5"><span class="pro">+</span>Built-in prompt caching — 40-60% cost reduction in Agent workflows</li>
+            <li data-i18n="mm_pro6"><span class="pro">+</span>Native OpenClaw integration — multi-agent team collaboration out of the box</li>
+            <li data-i18n="mm_con1"><span class="con">−</span>SWE-Bench Pro slightly below GLM-5.1 (56.22% vs 58.4%)</li>
+            <li data-i18n="mm_con2"><span class="con">−</span>Total parameter count (230B) much smaller than GLM-5.1 (744B)</li>
+            <li data-i18n="mm_con3"><span class="con">−</span>Text-only model — no multimodal input support</li>
+            <li data-i18n="mm_con4"><span class="con">−</span>Continuous autonomous working duration not publicly tested</li>
+          </ul>
+          <div class="verdict-bottom" data-i18n="mm_bottom">
+            Best for: Cost-sensitive deployments requiring multi-agent collaboration or office document automation. 10B active parameters achieve near-frontier performance at exceptional cost-efficiency.
+          </div>
+        </div>
+
+        <div class="verdict-card glm">
+          <div class="verdict-header">
+            <span style="font-size:1.4rem;">🔮</span>
+            <div>
+              <div class="verdict-org">Z.ai (智谱AI)</div>
+              <div class="verdict-model">GLM-5.1</div>
+            </div>
+          </div>
+          <ul class="pro-con-list">
+            <li data-i18n="glm_pro1"><span class="pro">+</span>SWE-Bench Pro global #1 (58.4%) — top open-source model</li>
+            <li data-i18n="glm_pro2"><span class="pro">+</span>CyberGym 68.7 — nearly 20 points improvement over predecessor</li>
+            <li data-i18n="glm_pro3"><span class="pro">+</span>Only open-source model tested for 8-hour continuous autonomous operation</li>
+            <li data-i18n="glm_pro4"><span class="pro">+</span>DSA reduces long-sequence attention computation by 1.5-2x</li>
+            <li data-i18n="glm_pro5"><span class="pro">+</span>MTP acceleration — average 2.76 tokens/step</li>
+            <li data-i18n="glm_pro6"><span class="pro">+</span>MIT License — fully commercial, fully self-hostable</li>
+            <li data-i18n="glm_pro7"><span class="pro">+</span>Entirely trained on Huawei Ascend — pure domestic technology stack</li>
+            <li data-i18n="glm_con1"><span class="con">−</span>40B active params — higher inference VRAM and compute requirements</li>
+            <li data-i18n="glm_con2"><span class="con">−</span>API pricing higher than MiniMax (~$3/M vs $0.30/M)</li>
+            <li data-i18n="glm_con3"><span class="con">−</span>Self-hosting hardware requirements significant (FP8 quantization recommended)</li>
+            <li data-i18n="glm_con4"><span class="con">−</span>Some benchmarks (VIBE-Pro, MLE Bench) not publicly reported</li>
+          </ul>
+          <div class="verdict-bottom" data-i18n="glm_bottom">
+            Best for: Maximum coding performance, multi-hour unattended autonomous engineering tasks, or domestic technology stack compliance requirements. 744B parameters provide top-tier knowledge capacity — currently the ceiling of open-source code capability.
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <h3 data-i18n="s8_1_title">8.1 Quick Selection Matrix</h3>
+
+    <div class="article-wide">
+      <div class="selection-grid">
+        <div class="selection-card minimax-sel">
+          <div class="selection-label" data-i18n="sel_mm_label">Choose MiniMax M2.7</div>
+          <ul>
+            <li data-i18n="sel_mm1">Cost priority, high-QPS API services</li>
+            <li data-i18n="sel_mm2">Multi-agent team collaboration</li>
+            <li data-i18n="sel_mm3">Document processing automation</li>
+            <li data-i18n="sel_mm4">ML competition and research pipelines</li>
+            <li data-i18n="sel_mm5">Deep NVIDIA ecosystem integration</li>
+          </ul>
+        </div>
+        <div class="selection-card glm-sel">
+          <div class="selection-label" data-i18n="sel_glm_label">Choose GLM-5.1</div>
+          <ul>
+            <li data-i18n="sel_glm1">Maximum code quality requirements</li>
+            <li data-i18n="sel_glm2">Long-duration autonomous engineering tasks</li>
+            <li data-i18n="sel_glm3">Data privacy, fully self-hosted deployment</li>
+            <li data-i18n="sel_glm4">Domestic technology stack compliance</li>
+            <li data-i18n="sel_glm5">No NVIDIA hardware environment</li>
+          </ul>
+        </div>
+        <div class="selection-card overview-sel">
+          <div class="selection-label" data-i18n="sel_big_label">Big Picture</div>
+          <ul>
+            <li data-i18n="sel_big1">Both are MIT open-source</li>
+            <li data-i18n="sel_big2">Both reach GPT-5/Claude Opus level</li>
+            <li data-i18n="sel_big3">China's AI has fully caught up in open-source</li>
+            <li data-i18n="sel_big4">Compute sanctions failed to prevent breakthrough</li>
+            <li data-i18n="sel_big5">2026: the golden age of open-source AI</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <hr>
+
+  <!-- ========== SOURCES ========== -->
+  <section id="sources">
+    <h2 data-i18n="s_refs">References</h2>
+    <ol class="sources-list">
+      <li><a href="https://www.minimax.io/news/minimax-m27-en" target="_blank" rel="noopener"><span class="source-num">[1]</span>MiniMax M2.7 Official Release Announcement · minimax.io</a></li>
+      <li><a href="https://github.com/MiniMax-AI/MiniMax-M2.7" target="_blank" rel="noopener"><span class="source-num">[2]</span>MiniMax M2.7 GitHub Open-Source Repository</a></li>
+      <li><a href="https://developer.nvidia.com/blog/minimax-m2-7-advances-scalable-agentic-workflows-on-nvidia-platforms-for-complex-ai-applications/" target="_blank" rel="noopener"><span class="source-num">[3]</span>NVIDIA Technical Blog · MiniMax M2.7 Architecture Analysis</a></li>
+      <li><a href="https://www.marktechpost.com/2026/04/12/minimax-just-open-sourced-minimax-m2-7-a-self-evolving-agent-model-that-scores-5622-on-swe-pro-and-570-on-terminal-bench-2/" target="_blank" rel="noopener"><span class="source-num">[4]</span>MarkTechPost · MiniMax M2.7 Open-Source Analysis</a></li>
+      <li><a href="https://aimlapi.com/blog/minimax-m2-7-review-2026-the-self-evolving-agentic-llm-that-rivals-claude-opus-gpt-5" target="_blank" rel="noopener"><span class="source-num">[5]</span>AI/ML API Blog · MiniMax M2.7 In-Depth Review</a></li>
+      <li><a href="https://cntechpost.com/2026/04/08/zhipu-open-sources-flagship-glm-5-1-model-raises-prices-ai-race-heats-up/" target="_blank" rel="noopener"><span class="source-num">[6]</span>CnTechPost · GLM-5.1 Open-Source Report</a></li>
+      <li><a href="https://huggingface.co/zai-org/GLM-5" target="_blank" rel="noopener"><span class="source-num">[7]</span>HuggingFace · GLM-5 / GLM-5.1 Weights</a></li>
+      <li><a href="https://docs.nvidia.com/nemo/automodel/latest/model-coverage/llm/thudm/glm5-moe-dsa.html" target="_blank" rel="noopener"><span class="source-num">[8]</span>NVIDIA NeMo · GLM-5 MoE+DSA Architecture Documentation</a></li>
+      <li><a href="https://the-decoder.com/zhipu-ais-glm-5-1-can-rethink-its-own-coding-strategy-across-hundreds-of-iterations/" target="_blank" rel="noopener"><span class="source-num">[9]</span>The Decoder · GLM-5.1 Self-Evolution Strategy Analysis</a></li>
+      <li><a href="https://www.buildfastwithai.com/blogs/glm-5-1-open-source-review-2026" target="_blank" rel="noopener"><span class="source-num">[10]</span>BuildFastWithAI · GLM-5.1 Complete Review</a></li>
+      <li><a href="https://techbriefly.com/2026/04/08/z-ai-launches-glm-5-1-model-surpassing-competitors-in-benchmarks/" target="_blank" rel="noopener"><span class="source-num">[11]</span>TechBriefly · Z.ai GLM-5.1 Launch</a></li>
+      <li><a href="https://lushbinary.com/blog/glm-5-developer-guide-zhipu-ai-huawei-ascend-open-weight/" target="_blank" rel="noopener"><span class="source-num">[12]</span>Lushbinary · GLM-5 Huawei Ascend Training Deep Dive</a></li>
+    </ol>
+  </section>
+
+</article>
+
+<!-- ========== FOOTER ========== -->
+<footer class="article-footer">
+  <p style="margin-bottom: 8px;" data-i18n="footer1">MiniMax M2.7 vs GLM-5.1 · Technical Deep Dive · April 2026</p>
+  <p data-i18n="footer2">Data sourced from official model releases and third-party evaluation institutions, as of 2026-04-14.<br>
+  MiniMax M2.7 open-sourced 2026-04-12; GLM-5.1 open-sourced 2026-04-07. Both released under MIT License.</p>
+</footer>
+
+<script>
+  // Scroll progress bar
+  const progressBar = document.getElementById('scrollProgress');
+  window.addEventListener('scroll', () => {
+    const scrolled = window.scrollY;
+    const total = document.documentElement.scrollHeight - window.innerHeight;
+    progressBar.style.transform = `scaleX(${scrolled / total})`;
+  });
+
+  // Animate benchmark bars on scroll
+  const barObserver = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.style.width = entry.target.dataset.width;
+      }
+    });
+  }, { threshold: 0.3 });
+
+  document.querySelectorAll('.bar-fill').forEach(bar => {
+    const w = bar.style.width;
+    bar.dataset.width = w;
+    bar.style.width = '0';
+    barObserver.observe(bar);
+  });
+
+  // TOC active section tracking
+  const tocLinks = document.querySelectorAll('.toc-list a');
+  const sections = document.querySelectorAll('section[id]');
+
+  function updateTOC() {
+    let current = '';
+    sections.forEach(section => {
+      const rect = section.getBoundingClientRect();
+      if (rect.top <= 120) {
+        current = section.id;
+      }
+    });
+    tocLinks.forEach(link => {
+      link.classList.toggle('active', link.getAttribute('href') === '#' + current);
+    });
+  }
+
+  window.addEventListener('scroll', updateTOC, { passive: true });
+  updateTOC();
+
+  // ========== i18n SYSTEM ==========
+  const i18n = {
+    zh: {
+      _title: 'MiniMax M2.7 vs GLM-5.1 — 2026 顶级开源大模型深度技术对比',
+      _desc: 'MiniMax M2.7 与 GLM-5.1 架构深度对比：从 MoE 路由到 MLA 注意力，从 SWE-Bench 到推理部署成本，一篇讲透两大中国顶级开源模型。',
+      _takeaway: '核心要点',
+      // TOC
+      toc_arch: '架构深度解析',
+      toc_comp: '参数对比表',
+      toc_diag: '架构流程图',
+      toc_bench: '基准测试',
+      toc_train: '训练方法',
+      toc_infer: '推理与成本',
+      toc_use: '推荐场景',
+      toc_verdict: '总结与选型',
+      // Header
+      kicker: '技术深度解析',
+      title: 'MiniMax M2.7 vs GLM-5.1：2026 顶级开源大模型深度技术对比',
+      subtitle: '两大中国顶级开源大模型 — 架构设计、训练方法、Benchmark 性能与工程部署的全方位技术深度解析',
+      meta_read: '25 分钟阅读',
+      meta_license: 'MIT 许可证（两个模型）',
+      // Intro
+      intro1: '2026 年 4 月，中国开源 AI 领域在一周之内迎来了两个里程碑式的发布。4 月 7 日，智谱 AI 开源了 <strong>GLM-5.1</strong> — 一个 7440 亿参数的 MoE 模型，完全在华为昇腾 910B 芯片上训练。五天后，MiniMax 发布了 <strong>M2.7</strong>，一个 2300 亿参数的稀疏 MoE 模型，令人惊叹的是，它通过 OpenClaw Agent 框架参与了自身的训练过程。',
+      intro2: '两个模型都声称性能可媲美 GPT-5 和 Claude Opus 等顶级闭源系统。两个模型都采用 MIT 许可证开源。两个模型都实现了 256 专家的 MoE 架构和约 20 万 token 的上下文窗口。然而，在这些表面相似性之下，隐藏着截然不同的架构哲学、训练方法和工程权衡。',
+      intro3: '本文从对做出部署决策的工程师真正重要的层面来剖析两个模型：来自 <code>config.json</code> 的架构内部细节、跨重叠和独立评测的真实基准性能、推理成本分析，以及实际使用场景的推荐。',
+      // Takeaways
+      tk1: '<strong>MiniMax M2.7</strong>（总参 230B / 激活 10B）优先推理效率：输入 $0.30/百万 token，4.3% 激活率，内置 Prompt 缓存可降低 Agent 工作流成本 40-60%。',
+      tk2: '<strong>GLM-5.1</strong>（总参 744B / 激活 40B）追求极致能力：SWE-Bench Pro 全球第一（58.4%），8 小时自主运行，MLA+DSA 架构实现长上下文高效推理。',
+      tk3: '两个模型都采用 256 专家 MoE + Top-8 路由，但 GLM-5.1 额外引入了多头脑潜在注意力（MLA）配合 LoRA 压缩和动态稀疏注意力（DSA）— 这些技术借鉴自 DeepSeek。',
+      tk4: '训练栈截然不同：MiniMax 基于 NVIDIA/PyTorch，GLM-5.1 基于华为昇腾/MindSpore — 这是首个完全脱离美国芯片训练的前沿模型。',
+      tk5: '对于成本敏感的生产 API，M2.7 无可匹敌。对于追求极致代码质量和长时间自主任务，GLM-5.1 领先。',
+      // Section 1
+      s1_title: '1. 架构深度解析',
+      s1_intro: '两个模型都基于混合专家（MoE）范式构建，路由器为每个 token 选择一部分专家网络，以总参数量换取推理效率。然而，两个架构在注意力机制、参数分配和优化策略上存在显著差异。',
+      s1_1_title: '1.1 MiniMax M2.7 — 稀疏 MoE + GQA',
+      s1_1_ct: '设计理念',
+      s1_1_cp: 'M2.7 的核心设计原则是"以最小的激活成本获得最大的模型容量"。在 2300 亿总参数中，每个 token 仅激活 100 亿（4.3% 激活率），与同等知识容量的稠密模型相比，推理吞吐量提升约 3 倍。架构优先考虑生产经济性：低推理成本、内置 Prompt 缓存，以及与所有主流服务框架的兼容性。',
+      s1_1_p1: '架构采用标准的多头因果自注意力配合分组查询注意力（GQA），使用 8 个 KV 头服务 48 个查询头。6:1 的压缩比降低了 KV 缓存内存，同时避免了隐空间压缩的复杂性。位置编码使用 RoPE，基础 θ 值极大（5,000,000），支持 196,608 token 的上下文窗口。QK RMSNorm 确保大规模训练的数值稳定性。',
+      s1_1_p2: '一个显著特性是多 Token 预测（MTP），配备 <code>num_mtp_modules=3</code> 和一个 MTP Transformer 层，可实现推测解码以加速推理。',
+      s1_2_title: '1.2 GLM-5.1 — MoE + MLA + DSA',
+      s1_2_ct: '设计理念',
+      s1_2_cp: 'GLM-5.1 借鉴并扩展了 DeepSeek 的架构方案：MoE 实现计算效率，多头潜在注意力（MLA）实现 KV 缓存压缩，动态稀疏注意力（DSA）实现长序列高效推理。这三种技术的组合，在 744B 规模上实现，代表了迄今为止架构最复杂的开源模型。前 3 层为稠密层，后续所有层使用 MoE 路由。',
+      s1_2_p1: 'MLA 机制通过 LoRA 投影（<code>kv_lora_rank=512</code>，<code>q_lora_rank=2048</code>）压缩键值表示，将 KV 缓存内存降低约 33%。这对于 202,752 token 的上下文窗口至关重要。查询和值的有效头维度通过 LoRA 扩展到 256，而基础头维度仅为 64 — 4 倍的扩展在保持基础计算可行性的同时保留了注意力质量。',
+      s1_2_p2: 'DSA（动态稀疏注意力）增加了另一层效率：使用 32 个索引头和 top-2048 选择，识别最相关的注意力位置，将长序列注意力计算减少 1.5-2 倍。这正是 20 万上下文窗口在生产中经济可行的关键。',
+      s1_2_p3: 'GLM-5.1 还包含一个 MTP 推测解码层，平均每步生成 2.76 个 token。路由器使用 sigmoid 评分函数配合 <code>noaux_tc</code> top-K 方法和 2.5 的路由缩放因子。',
+      // Section 2
+      s2_title: '2. 架构参数对比表',
+      s2_intro: '下表展示了从每个模型的 <code>config.json</code> 直接提取的逐参数对比。这些数据真正决定了模型在推理时的行为。',
+      s2_obs_title: '从对比中可以得出几个关键观察：',
+      s2_obs1: '<strong>3.2 倍参数差距</strong>：GLM-5.1 的 7440 亿总参数远超 M2.7 的 2290 亿，但激活差距为 4 倍（400 亿 vs 100 亿）。GLM-5.1 每个 token 投入更多计算。',
+      s2_obs2: '<strong>共享专家</strong>：GLM-5.1 的第 257 个"共享专家"确保通用知识始终可用，而 M2.7 完全依赖路由专家。',
+      s2_obs3: '<strong>MLA vs GQA</strong>：GLM-5.1 基于 LoRA 的 KV 压缩（秩 512）在架构上比 M2.7 的标准 GQA（48 个查询头对应 8 个 KV 头）更复杂，但实现和优化难度也更大。',
+      s2_obs4: '<strong>稠密预热层</strong>：GLM-5.1 将前 3 层用于稠密计算，然后切换到 MoE，这可能有助于基础表示的学习。',
+      // Section 3
+      s3_title: '3. 架构流程图',
+      s3_intro: '以下框图展示了每个模型核心架构组件的数据流。',
+      s3_conclusion: '流程图揭示了一个关键架构差异：GLM-5.1 在专家路由<em>之后</em>、在 MoE 层内部应用其先进的注意力机制（MLA、DSA）。MiniMax M2.7 使用更简单的顺序流程，GQA 注意力先于专家路由。GLM-5.1 的方法使稀疏注意力能够作用于已经过专家选择的特征，可能提升长程依赖的质量。',
+      // Section 4
+      s4_title: '4. 基准测试性能',
+      s4_intro: '两个模型的基准测试覆盖范围部分重叠 — 各自都有对方未公布的独特评测。在直接竞争的基准上，差距很小。以下可视化展示了至少一个模型已公布分数的关键基准。',
+      s4_1_title: '4.1 详细基准测试结果',
+      s4_conclusion: '基准测试的图景是复杂的。在重叠部分，GLM-5.1 赢得了最具声望的编程基准测试（SWE-Bench Pro），而 M2.7 赢得了 Terminal Bench 2。但 M2.7 在 6 个 GLM-5.1 未公布结果的基准测试中有成绩（VIBE-Pro、NL2Repo、MLE Bench Lite、GDPval-AA、幻觉指数、MM Claw 合规率），这暗示着要么测试范围更广，要么智谱 AI 的选择性披露。',
+      s4_note_title: '重要背景',
+      s4_note: '直接基准对比因评测集不重叠而变得复杂。M2.7 在文档处理（GDPval-AA ELO 1495）、ML 竞赛任务（MLE Bench Lite 66.6% 奖牌率、9 枚金牌）和实际代码生成（VIBE-Pro 55.6%）方面占优。GLM-5.1 在纯软件工程（SWE-Bench Pro 58.4%，全球第一）和智能体任务（CyberGym 68.7%，8 小时自主运行）方面占优。"最佳"模型很大程度上取决于你的具体使用场景。',
+      // Section 5
+      s5_title: '5. 训练方法与自我进化',
+      s5_intro: '两个模型最引人入胜的方面也许是它们自我改进的方法。两者都在后训练阶段采用了自我进化的形式，但机制完全不同。',
+      s5_mm_title: 'MiniMax M2.7 — OpenClaw 自我进化',
+      s5_glm_title: 'GLM-5.1 — Slime 异步 RL + 策略重置',
+      s5_mm1_t: '自建 RL 训练框架',
+      s5_mm1_d: 'M2.7 使用 OpenClaw Agent 框架自主构建了自己的强化学习训练套件 — 这是首个参与自身开发的 MiniMax 模型。',
+      s5_mm2_t: '100+ 轮自主优化',
+      s5_mm2_d: 'OpenClaw 运行了超过 100 轮自主优化：自动搜索最优采样参数组合（温度、频率惩罚、存在惩罚），设计更具体的工作流指南，并为 Agent 循环添加死锁检测。',
+      s5_mm3_t: '30% 性能提升',
+      s5_mm3_d: '在无人干预的情况下，性能在内部评测集上提升了 30%，涵盖个人学习规划、办公文档处理、定时研究、投资咨询和代码开发场景。',
+      s5_mm4_t: '承担 30-50% 的 RL 工作流',
+      s5_mm4_d: '在 MiniMax 内部 RL 团队的实际工作流中，M2.7 现在可以端到端处理 30-50% 的工作，人类仅在关键决策和讨论中参与。',
+      s5_g1_t: '10 万片昇腾 910B 预训练',
+      s5_g1_d: 'GLM-5 基础模型在 10 万片华为昇腾 910B 芯片上使用 MindSpore 框架进行预训练，训练数据量达 28.5T token — 完全不依赖 NVIDIA 硬件。',
+      s5_g2_t: 'Slime 异步 RL 基础设施',
+      s5_g2_d: '智谱 AI 自研的"Slime"异步强化学习基础设施大幅提升了训练吞吐量和效率。GLM-5.1 是从 GLM-5 的纯后训练升级（无额外预训练）。',
+      s5_g3_t: '600+ 轮迭代 · 6000+ 次工具调用',
+      s5_g3_d: '在一次性能演示中，模型经历了 600+ 轮迭代和 6000+ 次工具调用，最终达到每秒 21,500 次查询（比此前最佳提升 6 倍），模型自主规划了其优化策略。',
+      s5_g4_t: '6 次结构性策略转变',
+      s5_g4_d: '在迭代过程中，模型自主触发了 6 次根本性策略变更：在第 90 轮左右从穷举搜索切换到聚类分析；在第 240 轮左右引入从粗到精的两阶段流水线 — 每次都由模型独立发起。',
+      s5_1_title: '5.1 算力基础设施',
+      s5_infra_mm: 'MiniMax M2.7 — NVIDIA 生态',
+      s5_infra_mm_d: '全面支持 NVIDIA NIM + SGLang + vLLM 部署。通过 NVIDIA NemoClaw 提供 Agent 安全环境。开源权重率先通过 NVIDIA 平台发布。标准 PyTorch 训练栈。',
+      s5_infra_glm: 'GLM-5.1 — 华为昇腾技术栈',
+      s5_infra_glm_d: '10 万片昇腾 910B 芯片（约 320 TFLOPS FP16），MindSpore 框架，中芯国际 7nm DUV 工艺，完全摆脱美国芯片依赖。这是在实体清单制裁下前沿模型达到顶级性能的首例。',
+      s5_conclusion: '训练基础设施的差异具有历史意义。GLM-5.1 证明了完全不依赖 NVIDIA 硬件也能实现前沿规模的模型训练 — 这对全球 AI 供应链具有深远影响。MiniMax 的方法虽然使用传统的 NVIDIA 基础设施，但值得注意的是模型通过 OpenClaw 参与了自身的 RL 训练。',
+      // Section 6
+      s6_title: '6. 推理部署与成本分析',
+      s6_intro: '对于评估这些模型的工程团队来说，推理成本和部署复杂度往往是决定性因素 — 有时甚至比原始基准分数更重要。',
+      s6_1_title: '6.1 API 官方定价',
+      cost_mm_in: 'MiniMax M2.7 · 输入',
+      cost_mm_in_n: '内置 Prompt 缓存；多轮对话节省 40-60%',
+      cost_mm_out: 'MiniMax M2.7 · 输出',
+      cost_mm_out_n: 'OpenRouter 同价；比同级别模型便宜 3-5 倍',
+      cost_glm_in: 'GLM-5.1 · 输入',
+      cost_glm_in_u: '/ 百万 token（GLM 编程版）',
+      cost_glm_in_n: '相比 Claude Opus 4.6 的性价比达 94.6%',
+      cost_glm_self: 'GLM-5.1 · 自部署',
+      cost_glm_self_a: '免费',
+      cost_glm_self_n: 'Hugging Face 权重；无使用限制',
+      s6_pricing_gap: '定价差距相当显著：MiniMax M2.7 的 API 输入 token 价格约<strong>便宜 10 倍</strong>（$0.30 vs ~$3/百万）。这直接源于其 4 倍低的激活量（100 亿 vs 400 亿）。对于高吞吐生产 API，这一差距会迅速累积。',
+      s6_2_title: '6.2 部署方案',
+      s6_deploy_mm: 'MiniMax M2.7',
+      s6_mm_d1: '<code>SGLang</code> — 高性能结构化生成，适用于 Agent 场景',
+      s6_mm_d2: '<code>vLLM</code> — 生产级 LLM 服务，配备 PagedAttention 内存优化',
+      s6_mm_d3: '<code>Transformers</code> — HuggingFace 标准接口，快速原型开发',
+      s6_mm_d4: '<code>Ollama</code> — 一条命令本地部署',
+      s6_mm_agent: '<strong>Agent 生态：</strong>原生 OpenClaw 支持；NVIDIA NemoClaw 安全环境；标准 OpenAI 兼容 API；兼容 Claude Code、Cline 等编程工具。',
+      s6_deploy_glm: 'GLM-5.1',
+      s6_glm_d1: '<code>NVIDIA NeMo AutoModel</code> — 架构标识符 <code>glm_moe_dsa</code>',
+      s6_glm_d2: '<code>Transformers</code> — HuggingFace 标准接口',
+      s6_glm_d3: '<code>vLLM</code> — 社区适配进行中',
+      s6_glm_d4: 'MTP 加速：每步约 2.76 token，约 2.76 倍推理加速',
+      s6_glm_hw: '<strong>硬件：</strong>官方提供 FP8 量化权重，显著降低显存需求同时保持性能。兼容 Claude Code、OpenClaw、Cline。',
+      // Section 7
+      s7_title: '7. 推荐使用场景',
+      s7_intro: '基于架构优势和基准性能，每个模型都有其突出的领域。',
+      uc1_t: '多 Agent 团队协作',
+      uc1_d: 'M2.7 原生支持 Agent Teams，专为多 Agent 协作工作流设计 — 适用于复杂自动化研究和工程流水线。',
+      uc2_t: '8 小时自主工程',
+      uc2_d: 'GLM-5.1 是唯一经过 8 小时连续自主运行测试的开源模型 — 适用于长时间软件工程和研究探索任务。',
+      uc3_t: '企业文档自动化',
+      uc3_d: 'GDPval-AA ELO 1495（开源最高），配合内置 Prompt 缓存 — Excel/PPT/Word 处理成本极低，适合高频办公自动化。',
+      uc4_t: 'SWE-Bench 级软件工程',
+      uc4_d: 'SWE-Bench Pro 全球第一（58.4%），CyberGym 68.7 — 适用于需要真实代码库理解的复杂工程任务。',
+      uc5_t: 'ML 竞赛与研究',
+      uc5_d: 'MLE Bench Lite 66.6% 奖牌率、9 枚金牌，与 Gemini-3.1 并列。适用于自动化 ML 实验、超参数搜索和模型调优。',
+      uc6_t: '隐私敏感的本地部署',
+      uc6_d: 'MIT 许可证 + FP8 量化权重。GLM-5.1 可完全本地运行，无数据泄露风险 — 适用于金融、医疗和政府部门。',
+      uc7_t: '高并发低成本 API',
+      uc7_d: '$0.30/$1.20 每百万 token。100 亿激活参数确保 3 倍于同级模型的推理吞吐量 — 适用于高 QPS 商业 API 服务。',
+      uc8_t: '国产替代与合规',
+      uc8_d: '完全基于华为昇腾 + MindSpore 训练，零 NVIDIA 依赖 — 对于需要国产技术栈的政府和央企部署具有独特价值。',
+      uc9_t: 'DevOps 自动化',
+      uc9_d: '两个模型在系统级理解方面都很出色：M2.7 可以在 3 分钟内解决生产事故；GLM-5.1 可以自主迭代数百轮进行运维优化。',
+      uc9_tag: '两者皆宜',
+      // Section 8
+      s8_title: '8. 总结与选型指南',
+      s8_intro: '两个模型都代表了 2026 年 4 月开源 AI 的最先进水平。两者都达到 GPT-5 / Claude Opus 级性能。两者都采用 MIT 许可证。问题不在于哪个"更好" — 而在于哪个更适合<em>你的具体需求</em>。',
+      mm_pro1: '<span class="pro">+</span>仅 100 亿激活参数 — 极低推理成本（约 $0.30/百万）',
+      mm_pro2: '<span class="pro">+</span>Terminal Bench 2、VIBE-Pro、文档处理均表现优异',
+      mm_pro3: '<span class="pro">+</span>MLE Bench Lite 66.6% 奖牌率 — ML 研究自动化领先',
+      mm_pro4: '<span class="pro">+</span>幻觉指数从 -40 跃升至 +1 — 可靠性大幅改善',
+      mm_pro5: '<span class="pro">+</span>内置 Prompt 缓存 — Agent 工作流成本降低 40-60%',
+      mm_pro6: '<span class="pro">+</span>原生 OpenClaw 集成 — 开箱即用的多 Agent 团队协作',
+      mm_con1: '<span class="con">−</span>SWE-Bench Pro 略低于 GLM-5.1（56.22% vs 58.4%）',
+      mm_con2: '<span class="con">−</span>总参数量（230B）远小于 GLM-5.1（744B）',
+      mm_con3: '<span class="con">−</span>纯文本模型 — 无多模态输入支持',
+      mm_con4: '<span class="con">−</span>持续自主工作时长未经公开测试',
+      mm_bottom: '最适合：需要多 Agent 协作或办公文档自动化的成本敏感部署。100 亿激活参数以卓越的成本效率实现接近前沿的性能。',
+      glm_pro1: '<span class="pro">+</span>SWE-Bench Pro 全球第一（58.4%）— 开源模型之冠',
+      glm_pro2: '<span class="pro">+</span>CyberGym 68.7 — 较前代提升近 20 个百分点',
+      glm_pro3: '<span class="pro">+</span>唯一经过 8 小时连续自主运行测试的开源模型',
+      glm_pro4: '<span class="pro">+</span>DSA 将长序列注意力计算降低 1.5-2 倍',
+      glm_pro5: '<span class="pro">+</span>MTP 加速 — 平均每步 2.76 token',
+      glm_pro6: '<span class="pro">+</span>MIT 许可证 — 完全商业化、完全可自部署',
+      glm_pro7: '<span class="pro">+</span>完全基于华为昇腾训练 — 纯国产技术栈',
+      glm_con1: '<span class="con">−</span>400 亿激活参数 — 更高的推理显存和计算需求',
+      glm_con2: '<span class="con">−</span>API 定价高于 MiniMax（约 $3/百万 vs $0.30/百万）',
+      glm_con3: '<span class="con">−</span>自部署硬件需求较高（推荐使用 FP8 量化）',
+      glm_con4: '<span class="con">−</span>部分基准测试（VIBE-Pro、MLE Bench）未公开',
+      glm_bottom: '最适合：追求极致编程性能、多小时代替自主工程任务，或国产技术栈合规需求。7440 亿参数提供顶级知识容量 — 目前开源代码能力的上限。',
+      s8_1_title: '8.1 快速选型矩阵',
+      sel_mm_label: '选择 MiniMax M2.7',
+      sel_mm1: '成本优先、高 QPS 的 API 服务',
+      sel_mm2: '多 Agent 团队协作',
+      sel_mm3: '文档处理自动化',
+      sel_mm4: 'ML 竞赛与研究流水线',
+      sel_mm5: '深度 NVIDIA 生态集成',
+      sel_glm_label: '选择 GLM-5.1',
+      sel_glm1: '极致代码质量需求',
+      sel_glm2: '长时间自主工程任务',
+      sel_glm3: '数据隐私、完全自部署',
+      sel_glm4: '国产技术栈合规',
+      sel_glm5: '无 NVIDIA 硬件环境',
+      sel_big_label: '宏观视角',
+      sel_big1: '两者均为 MIT 开源',
+      sel_big2: '两者均达到 GPT-5/Claude Opus 水平',
+      sel_big3: '中国 AI 在开源领域已全面追平',
+      sel_big4: '算力制裁未能阻止突破',
+      sel_big5: '2026：开源 AI 的黄金时代',
+      // References & Footer
+      s_refs: '参考文献',
+      footer1: 'MiniMax M2.7 vs GLM-5.1 · 技术深度解析 · 2026 年 4 月',
+      footer2: '数据来源于模型官方发布和第三方评测机构，截至 2026-04-14。<br>MiniMax M2.7 于 2026-04-12 开源；GLM-5.1 于 2026-04-07 开源。两者均采用 MIT 许可证。'
+    },
+    en: {
+      _title: 'MiniMax M2.7 vs GLM-5.1: A Deep Architectural and Performance Analysis',
+      _desc: 'An in-depth comparison of MiniMax M2.7 and GLM-5.1: from MoE routing to MLA attention, from SWE-Bench to inference deployment costs — everything you need to know about China\'s top two open-source models.',
+      _takeaway: 'Key Takeaways',
+      toc_arch: 'Architecture',
+      toc_comp: 'Comparison Table',
+      toc_diag: 'Diagrams',
+      toc_bench: 'Benchmarks',
+      toc_train: 'Training',
+      toc_infer: 'Inference & Cost',
+      toc_use: 'Use Cases',
+      toc_verdict: 'Verdict',
+      kicker: 'Technical Deep Dive',
+      title: 'MiniMax M2.7 vs GLM-5.1: A Deep Architectural and Performance Analysis',
+      subtitle: 'China\'s top two open-source LLMs — a comprehensive technical analysis of architecture design, training methodology, benchmark performance, and engineering deployment',
+      meta_read: '25 min read',
+      meta_license: 'MIT License (both models)',
+      intro1: 'In April 2026, China\'s open-source AI landscape witnessed two landmark releases within a single week. On April 7th, Zhipu AI open-sourced <strong>GLM-5.1</strong> — a 744B-parameter MoE model trained entirely on Huawei Ascend 910B chips. Five days later, MiniMax released <strong>M2.7</strong>, a 230B-parameter sparse MoE model that had, remarkably, participated in its own training via the OpenClaw agent framework.',
+      intro2: 'Both models claim performance rivaling top-tier closed-source systems like GPT-5 and Claude Opus. Both are released under the MIT license. Both implement Mixture-of-Experts architectures with 256 experts and ~200K context windows. Yet beneath these surface similarities lie fundamentally different architectural philosophies, training methodologies, and engineering tradeoffs.',
+      intro3: 'This article dissects both models at the level of detail that matters to engineers making deployment decisions: architecture internals from <code>config.json</code>, real benchmark performance across overlapping and unique evaluations, inference cost analysis, and practical use-case recommendations.',
+      tk1: '<strong>MiniMax M2.7</strong> (230B total / 10B active) prioritizes inference efficiency: $0.30/M input tokens, 4.3% activation rate, and built-in prompt caching reduce Agent workflow costs by 40-60%.',
+      tk2: '<strong>GLM-5.1</strong> (744B total / 40B active) pushes maximum capability: SWE-Bench Pro #1 globally at 58.4%, 8-hour autonomous operation, and MLA+DSA architecture for long-context efficiency.',
+      tk3: 'Both use 256-expert MoE with Top-8 routing, but GLM-5.1 adds Multi-head Latent Attention (MLA) with LoRA compression and Dynamic Sparse Attention (DSA) — techniques borrowed from DeepSeek.',
+      tk4: 'Training stacks diverge sharply: MiniMax on NVIDIA/PyTorch, GLM-5.1 on Huawei Ascend/MindSpore — the first frontier model trained entirely without US chips.',
+      tk5: 'For cost-sensitive production APIs, M2.7 is unmatched. For absolute code quality and long autonomous tasks, GLM-5.1 leads.',
+      s1_title: '1. Architecture Deep Dive',
+      s1_intro: 'Both models are built on the Mixture-of-Experts (MoE) paradigm, where a router selects a subset of expert networks for each token, trading total parameter count for inference efficiency. However, the two architectures diverge significantly in their attention mechanisms, parameter allocation, and optimization strategies.',
+      s1_1_title: '1.1 MiniMax M2.7 — Sparse MoE with GQA',
+      s1_1_ct: 'Design Philosophy',
+      s1_1_cp: 'M2.7\'s core design principle is "maximum model capacity with minimum activation cost." With only 10B of its 230B parameters active per token (a 4.3% activation rate), it achieves roughly 3x inference throughput compared to dense models of equivalent knowledge capacity. The architecture prioritizes production economics: low inference cost, built-in prompt caching, and compatibility with all major serving frameworks.',
+      s1_1_p1: 'The architecture uses standard Multi-head Causal Self-Attention with Grouped Query Attention (GQA), employing 8 KV heads for 48 query heads. This 6:1 compression ratio reduces KV cache memory without the complexity of latent compression. Position encoding uses RoPE with an exceptionally large base theta of 5,000,000, supporting the 196,608-token context window. QK RMSNorm provides numerical stability during large-scale training.',
+      s1_1_p2: 'A notable feature is the inclusion of Multi-Token Prediction (MTP) with <code>num_mtp_modules=3</code> and one MTP transformer layer, enabling speculative decoding for inference acceleration.',
+      s1_2_title: '1.2 GLM-5.1 — MoE + MLA + DSA',
+      s1_2_ct: 'Design Philosophy',
+      s1_2_cp: 'GLM-5.1 borrows and extends the DeepSeek architectural playbook: MoE for compute efficiency, Multi-head Latent Attention (MLA) for KV cache compression, and Dynamic Sparse Attention (DSA) for long-sequence efficiency. The combination of these three techniques, implemented at 744B scale, represents the most architecturally complex open-source model to date. The first 3 layers are dense; all subsequent layers use MoE routing.',
+      s1_2_p1: 'The MLA mechanism compresses key-value representations through LoRA projections (<code>kv_lora_rank=512</code>, <code>q_lora_rank=2048</code>), reducing KV cache memory by approximately 33%. This is critical for the 202,752-token context window. The effective head dimension for queries and values is expanded to 256 via LoRA, despite the base head dimension being only 64 — a 4x expansion that preserves attention quality while keeping the base computation tractable.',
+      s1_2_p2: 'DSA (Dynamic Sparse Attention) adds another layer of efficiency: with 32 index heads and a top-2048 selection, it identifies the most relevant attention positions, reducing long-sequence attention computation by 1.5-2x. This is what makes the 200K context window economically viable in production.',
+      s1_2_p3: 'GLM-5.1 also includes a single MTP speculative decoding layer, achieving an average of 2.76 tokens per step. The router uses a sigmoid scoring function with the <code>noaux_tc</code> top-K method and a routed scaling factor of 2.5.',
+      s2_title: '2. Architecture Comparison Table',
+      s2_intro: 'The following table presents a parameter-by-parameter comparison extracted directly from each model\'s <code>config.json</code>. This is the data that actually determines how these models behave at inference time.',
+      s2_obs_title: 'Several observations stand out from this comparison:',
+      s2_obs1: '<strong>3.2x parameter gap</strong>: GLM-5.1\'s 744B total parameters dwarf M2.7\'s 229B, but the activation gap is 4x (40B vs 10B). GLM-5.1 invests more compute per token.',
+      s2_obs2: '<strong>Shared expert</strong>: GLM-5.1\'s 257th "shared expert" ensures common knowledge is always available, while M2.7 relies entirely on routed experts.',
+      s2_obs3: '<strong>MLA vs GQA</strong>: GLM-5.1\'s LoRA-based KV compression (rank 512) is architecturally more sophisticated than M2.7\'s straightforward GQA (8 KV heads for 48 Q heads), but also more complex to implement and optimize.',
+      s2_obs4: '<strong>Dense warmup layers</strong>: GLM-5.1 dedicates its first 3 layers to dense computation before switching to MoE, which may improve learning of fundamental representations.',
+      s3_title: '3. Architecture Flow Diagrams',
+      s3_intro: 'The following block diagrams illustrate the data flow through each model\'s core architectural components.',
+      s3_conclusion: 'The diagrams reveal a key architectural difference: GLM-5.1 applies its advanced attention mechanisms (MLA, DSA) <em>after</em> expert routing, within the MoE layers themselves. MiniMax M2.7 uses a simpler sequential flow where GQA attention precedes expert routing. GLM-5.1\'s approach allows the sparse attention to operate on already-expert-selected features, potentially improving the quality of long-range dependencies.',
+      s4_title: '4. Benchmark Performance',
+      s4_intro: 'Benchmark coverage between the two models is partially overlapping — each has unique evaluations that the other hasn\'t published. Where they do compete head-to-head, the margins are tight. The following visualization shows key benchmarks where at least one model has published scores.',
+      s4_1_title: '4.1 Detailed Benchmark Results',
+      s4_conclusion: 'The benchmark picture is nuanced. Where they overlap, GLM-5.1 wins the single most prestigious coding benchmark (SWE-Bench Pro), while M2.7 wins Terminal Bench 2. But M2.7 has published results in 6 benchmarks where GLM-5.1 has not (VIBE-Pro, NL2Repo, MLE Bench Lite, GDPval-AA, hallucination index, MM Claw compliance), suggesting either broader testing or more selective disclosure from Zhipu AI.',
+      s4_note_title: 'Important Context',
+      s4_note: 'Direct benchmark comparison is complicated by non-overlapping evaluation sets. M2.7 dominates in document processing (GDPval-AA ELO 1495), ML competition tasks (MLE Bench Lite 66.6% medal rate with 9 golds), and practical code generation (VIBE-Pro 55.6%). GLM-5.1 dominates in pure software engineering (SWE-Bench Pro 58.4%, #1 globally) and agentic tasks (CyberGym 68.7%, 8-hour autonomous operation). The "best" model depends heavily on your specific use case.',
+      s5_title: '5. Training Methodology & Self-Evolution',
+      s5_intro: 'Perhaps the most fascinating aspect of both models is their approach to self-improvement. Both employ forms of self-evolution during post-training, but the mechanisms are entirely different.',
+      s5_mm_title: 'MiniMax M2.7 — OpenClaw Self-Evolution',
+      s5_glm_title: 'GLM-5.1 — Slime Async RL + Strategic Resets',
+      s5_mm1_t: 'Self-built RL Training Framework',
+      s5_mm1_d: 'M2.7 used the OpenClaw Agent framework to autonomously build its own reinforcement learning training suite — the first MiniMax model to participate in its own development.',
+      s5_mm2_t: '100+ Rounds of Autonomous Optimization',
+      s5_mm2_d: 'OpenClaw ran over 100 rounds of self-directed optimization: automatically searching for optimal sampling parameter combinations (temperature, frequency penalty, presence penalty), designing more specific workflow guidelines, and adding deadlock detection to agent loops.',
+      s5_mm3_t: '30% Performance Improvement',
+      s5_mm3_d: 'Without human intervention, performance improved 30% on internal evaluation sets covering personal learning planning, office document processing, scheduled research, investment advisory, and code development scenarios.',
+      s5_mm4_t: 'Handling 30-50% of RL Workflows',
+      s5_mm4_d: 'In MiniMax\'s internal RL team\'s actual workflow, M2.7 can now handle 30-50% of work end-to-end, with humans only involved in key decisions and discussions.',
+      s5_g1_t: '100,000 Ascend 910B Pre-training',
+      s5_g1_d: 'The GLM-5 base model was pre-trained on 100,000 Huawei Ascend 910B chips using the MindSpore framework, with 28.5T tokens of training data — entirely without NVIDIA hardware.',
+      s5_g2_t: 'Slime Async RL Infrastructure',
+      s5_g2_d: 'Zhipu AI\'s custom "Slime" asynchronous reinforcement learning infrastructure dramatically improves training throughput and efficiency. GLM-5.1 is a pure post-training upgrade from GLM-5 (no additional pre-training).',
+      s5_g3_t: '600+ Iterations · 6000+ Tool Calls',
+      s5_g3_d: 'In a performance demonstration, the model underwent 600+ iterations and 6000+ tool calls, ultimately reaching 21,500 queries per second (6x improvement over the previous best), with the model autonomously planning its optimization strategy.',
+      s5_g4_t: '6 Structural Strategy Shifts',
+      s5_g4_d: 'During iteration, the model autonomously triggered 6 fundamental strategy changes: switching from exhaustive search to clustering analysis around round 90; introducing a coarse-to-fine two-stage pipeline around round 240 — each initiated independently by the model.',
+      s5_1_title: '5.1 Compute Infrastructure',
+      s5_infra_mm: 'MiniMax M2.7 — NVIDIA Ecosystem',
+      s5_infra_mm_d: 'Full support for NVIDIA NIM + SGLang + vLLM deployment. Security agent environment via NVIDIA NemoClaw. Open-source weights first released through NVIDIA\'s platform. Standard PyTorch training stack.',
+      s5_infra_glm: 'GLM-5.1 — Huawei Ascend Stack',
+      s5_infra_glm_d: '100,000 Ascend 910B chips (~320 TFLOPS FP16), MindSpore framework, SMIC 7nm DUV process, completely free of US chip dependencies. The first case of a frontier model reaching top-tier performance under Entity List sanctions.',
+      s5_conclusion: 'The training infrastructure difference is historically significant. GLM-5.1 proves that frontier-scale model training is achievable without any NVIDIA hardware — a milestone with profound implications for the global AI supply chain. MiniMax\'s approach, while using conventional NVIDIA infrastructure, is notable for the model\'s self-participation in its own RL training via OpenClaw.',
+      s6_title: '6. Inference Deployment & Cost Analysis',
+      s6_intro: 'For engineering teams evaluating these models, inference cost and deployment complexity are often the deciding factor — sometimes more so than raw benchmark scores.',
+      s6_1_title: '6.1 API Pricing (Official)',
+      cost_mm_in: 'MiniMax M2.7 · Input',
+      cost_mm_in_n: 'Built-in prompt caching; 40-60% savings in multi-turn conversations',
+      cost_mm_out: 'MiniMax M2.7 · Output',
+      cost_mm_out_n: 'Same price on OpenRouter; 3-5x cheaper than comparable models',
+      cost_glm_in: 'GLM-5.1 · Input',
+      cost_glm_in_u: '/ 1M tokens (GLM Coding Plan)',
+      cost_glm_in_n: '94.6% cost/performance ratio vs Claude Opus 4.6',
+      cost_glm_self: 'GLM-5.1 · Self-hosted',
+      cost_glm_self_a: 'Free',
+      cost_glm_self_n: 'Hugging Face weights; no usage restrictions',
+      s6_pricing_gap: 'The pricing gap is substantial: MiniMax M2.7\'s API is approximately <strong>10x cheaper</strong> for input tokens ($0.30 vs ~$3 per million). This is a direct consequence of its 4x lower activation count (10B vs 40B). For high-throughput production APIs, this difference compounds rapidly.',
+      s6_2_title: '6.2 Deployment Options',
+      s6_deploy_mm: 'MiniMax M2.7',
+      s6_mm_d1: '<code>SGLang</code> — High-performance structured generation, ideal for Agent scenarios',
+      s6_mm_d2: '<code>vLLM</code> — Production-grade LLM serving with PagedAttention memory optimization',
+      s6_mm_d3: '<code>Transformers</code> — HuggingFace standard interface for rapid prototyping',
+      s6_mm_d4: '<code>Ollama</code> — One-command local deployment',
+      s6_mm_agent: '<strong>Agent ecosystem:</strong> Native OpenClaw support; NVIDIA NemoClaw security environment; standard OpenAI-compatible API; compatible with Claude Code, Cline, and other coding tools.',
+      s6_deploy_glm: 'GLM-5.1',
+      s6_glm_d1: '<code>NVIDIA NeMo AutoModel</code> — Architecture identifier <code>glm_moe_dsa</code>',
+      s6_glm_d2: '<code>Transformers</code> — HuggingFace standard interface',
+      s6_glm_d3: '<code>vLLM</code> — Community adaptation in progress',
+      s6_glm_d4: 'MTP acceleration: ~2.76 tokens/step, ~2.76x inference speedup',
+      s6_glm_hw: '<strong>Hardware:</strong> Official FP8 quantized weights available, significantly reducing VRAM requirements while preserving performance. Compatible with Claude Code, OpenClaw, Cline.',
+      s7_title: '7. Recommended Use Cases',
+      s7_intro: 'Based on architectural strengths and benchmark performance, each model has distinct domains where it excels.',
+      uc1_t: 'Multi-Agent Team Collaboration',
+      uc1_d: 'M2.7 natively supports Agent Teams, designed for multi-agent collaborative workflows — ideal for complex automated research and engineering pipelines.',
+      uc2_t: '8-Hour Autonomous Engineering',
+      uc2_d: 'GLM-5.1 is the only open-source model tested for 8-hour continuous autonomous operation — suitable for extended software engineering and research exploration tasks.',
+      uc3_t: 'Enterprise Document Automation',
+      uc3_d: 'GDPval-AA ELO 1495 (highest open-source), combined with built-in prompt caching — extremely low Excel/PPT/Word processing cost for high-frequency office automation.',
+      uc4_t: 'SWE-Bench Level Software Engineering',
+      uc4_d: 'SWE-Bench Pro global #1 (58.4%), CyberGym 68.7 — suited for complex engineering tasks requiring real codebase understanding.',
+      uc5_t: 'ML Competitions & Research',
+      uc5_d: 'MLE Bench Lite 66.6% medal rate with 9 golds, tied with Gemini-3.1. Ideal for automated ML experiments, hyperparameter search, and model tuning.',
+      uc6_t: 'Privacy-Sensitive Local Deployment',
+      uc6_d: 'MIT License + FP8 quantized weights. GLM-5.1 can run fully locally with no data exfiltration risk — suitable for finance, healthcare, and government.',
+      uc7_t: 'High-Concurrency Low-Cost API',
+      uc7_d: '$0.30/$1.20 per M tokens. 10B active parameters ensure 3x inference throughput vs comparable models — ideal for high-QPS commercial API services.',
+      uc8_t: 'Domestic Substitution & Compliance',
+      uc8_d: 'Entirely trained on Huawei Ascend + MindSpore, with zero NVIDIA dependency — uniquely valuable for government and SOE deployments requiring domestic technology stacks.',
+      uc9_t: 'DevOps Automation',
+      uc9_d: 'Both models excel at system-level understanding: M2.7 can resolve production incidents in 3 minutes; GLM-5.1 can autonomously iterate hundreds of rounds for operations optimization.',
+      uc9_tag: 'Both',
+      s8_title: '8. Verdict & Selection Guide',
+      s8_intro: 'Both models represent the state of the art in open-source AI as of April 2026. Both reach GPT-5 / Claude Opus-level performance. Both are MIT-licensed. The question isn\'t which is "better" — it\'s which is better <em>for your specific requirements</em>.',
+      mm_pro1: '<span class="pro">+</span>Only 10B active params — extremely low inference cost (~$0.30/M)',
+      mm_pro2: '<span class="pro">+</span>Terminal Bench 2, VIBE-Pro, document processing all excellent',
+      mm_pro3: '<span class="pro">+</span>MLE Bench Lite 66.6% medal rate — leading in ML research automation',
+      mm_pro4: '<span class="pro">+</span>Hallucination index jumped from -40 to +1 — major reliability improvement',
+      mm_pro5: '<span class="pro">+</span>Built-in prompt caching — 40-60% cost reduction in Agent workflows',
+      mm_pro6: '<span class="pro">+</span>Native OpenClaw integration — multi-agent team collaboration out of the box',
+      mm_con1: '<span class="con">−</span>SWE-Bench Pro slightly below GLM-5.1 (56.22% vs 58.4%)',
+      mm_con2: '<span class="con">−</span>Total parameter count (230B) much smaller than GLM-5.1 (744B)',
+      mm_con3: '<span class="con">−</span>Text-only model — no multimodal input support',
+      mm_con4: '<span class="con">−</span>Continuous autonomous working duration not publicly tested',
+      mm_bottom: 'Best for: Cost-sensitive deployments requiring multi-agent collaboration or office document automation. 10B active parameters achieve near-frontier performance at exceptional cost-efficiency.',
+      glm_pro1: '<span class="pro">+</span>SWE-Bench Pro global #1 (58.4%) — top open-source model',
+      glm_pro2: '<span class="pro">+</span>CyberGym 68.7 — nearly 20 points improvement over predecessor',
+      glm_pro3: '<span class="pro">+</span>Only open-source model tested for 8-hour continuous autonomous operation',
+      glm_pro4: '<span class="pro">+</span>DSA reduces long-sequence attention computation by 1.5-2x',
+      glm_pro5: '<span class="pro">+</span>MTP acceleration — average 2.76 tokens/step',
+      glm_pro6: '<span class="pro">+</span>MIT License — fully commercial, fully self-hostable',
+      glm_pro7: '<span class="pro">+</span>Entirely trained on Huawei Ascend — pure domestic technology stack',
+      glm_con1: '<span class="con">−</span>40B active params — higher inference VRAM and compute requirements',
+      glm_con2: '<span class="con">−</span>API pricing higher than MiniMax (~$3/M vs $0.30/M)',
+      glm_con3: '<span class="con">−</span>Self-hosting hardware requirements significant (FP8 quantization recommended)',
+      glm_con4: '<span class="con">−</span>Some benchmarks (VIBE-Pro, MLE Bench) not publicly reported',
+      glm_bottom: 'Best for: Maximum coding performance, multi-hour unattended autonomous engineering tasks, or domestic technology stack compliance requirements. 744B parameters provide top-tier knowledge capacity — currently the ceiling of open-source code capability.',
+      s8_1_title: '8.1 Quick Selection Matrix',
+      sel_mm_label: 'Choose MiniMax M2.7',
+      sel_mm1: 'Cost priority, high-QPS API services',
+      sel_mm2: 'Multi-agent team collaboration',
+      sel_mm3: 'Document processing automation',
+      sel_mm4: 'ML competition and research pipelines',
+      sel_mm5: 'Deep NVIDIA ecosystem integration',
+      sel_glm_label: 'Choose GLM-5.1',
+      sel_glm1: 'Maximum code quality requirements',
+      sel_glm2: 'Long-duration autonomous engineering tasks',
+      sel_glm3: 'Data privacy, fully self-hosted deployment',
+      sel_glm4: 'Domestic technology stack compliance',
+      sel_glm5: 'No NVIDIA hardware environment',
+      sel_big_label: 'Big Picture',
+      sel_big1: 'Both are MIT open-source',
+      sel_big2: 'Both reach GPT-5/Claude Opus level',
+      sel_big3: 'China\'s AI has fully caught up in open-source',
+      sel_big4: 'Compute sanctions failed to prevent breakthrough',
+      sel_big5: '2026: the golden age of open-source AI',
+      s_refs: 'References',
+      footer1: 'MiniMax M2.7 vs GLM-5.1 · Technical Deep Dive · April 2026',
+      footer2: 'Data sourced from official model releases and third-party evaluation institutions, as of 2026-04-14.<br>MiniMax M2.7 open-sourced 2026-04-12; GLM-5.1 open-sourced 2026-04-07. Both released under MIT License.'
+    }
+  };
+
+  let currentLang = localStorage.getItem('lang') || 'zh';
+
+  function setLang(lang) {
+    currentLang = lang;
+    localStorage.setItem('lang', lang);
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+
+    // Update meta
+    document.title = i18n[lang]._title;
+    const metaDesc = document.querySelector('meta[name="description"]');
+    if (metaDesc) metaDesc.setAttribute('content', i18n[lang]._desc);
+
+    // Update takeaway label
+    const takeawayBox = document.getElementById('takeawayBox');
+    if (takeawayBox) takeawayBox.setAttribute('data-takeaway-label', i18n[lang]._takeaway);
+
+    // Update all data-i18n elements
+    document.querySelectorAll('[data-i18n]').forEach(el => {
+      const key = el.getAttribute('data-i18n');
+      if (i18n[lang][key] !== undefined) {
+        el.innerHTML = i18n[lang][key];
+      }
+    });
+
+    // Update toggle button state
+    document.querySelectorAll('.lang-option').forEach(opt => {
+      opt.classList.toggle('active', opt.dataset.lang === lang);
+    });
+  }
+
+  // Toggle button click handler
+  document.getElementById('langToggle').addEventListener('click', () => {
+    setLang(currentLang === 'zh' ? 'en' : 'zh');
+  });
+
+  // Also allow clicking individual lang options
+  document.querySelectorAll('.lang-option').forEach(opt => {
+    opt.addEventListener('click', (e) => {
+      e.stopPropagation();
+      setLang(opt.dataset.lang);
+    });
+  });
+
+  // Initialize language
+  setLang(currentLang);
+</script>
+
+</body>
+</html>
